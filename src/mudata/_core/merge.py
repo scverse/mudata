@@ -197,63 +197,42 @@ def concat(
 
     # Patch multidimensional annotations to exclude modality masks
     patch_dim: list[dict[str, Any]] = []
-    patch_alt_dim: list[dict[str, Any]] = []
     for mdata in mdatas:
         mod_dim_m = getattr(mdata, f"{dim}m")
-        mod_alt_dim_m = getattr(mdata, f"{alt_dim}m")
-        elems_dim, elems_alt_dim = {}, {}
-        for m in mdata.mod.keys():
-            if m in mod_dim_m:
-                elems_dim[m] = mod_dim_m.pop(m)
-            if m in mod_alt_dim_m:
-                elems_alt_dim[m] = mod_alt_dim_m.pop(m)
+        elems_dim = {m: mod_dim_m.pop(m) for m in mdata.mod.keys() if m in mod_dim_m}
         patch_dim.append(elems_dim)
-        patch_alt_dim.append(elems_alt_dim)
 
-    if join == "inner":
-        concat_mapping = inner_concat_aligned_mapping([getattr(m, f"{dim}m") for m in mdatas], index=concat_indices)
-        if pairwise:
-            concat_pairwise = concat_pairwise_mapping(
-                mappings=[getattr(m, f"{dim}p") for m in mdatas],
-                shapes=[m.shape[axis] for m in mdatas],
-                join_keys=intersect_keys,
+    try:
+        if join == "inner":
+            concat_mapping = inner_concat_aligned_mapping([getattr(m, f"{dim}m") for m in mdatas], index=concat_indices)
+            if pairwise:
+                concat_pairwise = concat_pairwise_mapping(
+                    mappings=[getattr(m, f"{dim}p") for m in mdatas],
+                    shapes=[m.shape[axis] for m in mdatas],
+                    join_keys=intersect_keys,
+                )
+            else:
+                concat_pairwise = {}
+        elif join == "outer":
+            concat_mapping = outer_concat_aligned_mapping(
+                [getattr(m, f"{dim}m") for m in mdatas], index=concat_indices, fill_value=fill_value
             )
-        else:
-            concat_pairwise = {}
-    elif join == "outer":
-        concat_mapping = outer_concat_aligned_mapping(
-            [getattr(m, f"{dim}m") for m in mdatas], index=concat_indices, fill_value=fill_value
-        )
-        if pairwise:
-            concat_pairwise = concat_pairwise_mapping(
-                mappings=[getattr(m, f"{dim}p") for m in mdatas],
-                shapes=[m.shape[axis] for m in mdatas],
-                join_keys=union_keys,
-            )
-        else:
-            concat_pairwise = {}
-
-    # Un-patch multidimensional annotations
-    if len(patch_dim) > 0:
-        for mdata in mdatas:
-            getattr(mdata, f"{dim}m").update(patch_dim.pop(0))
-
-    if len(patch_alt_dim) > 0:
-        for mdata in mdatas:
-            getattr(mdata, f"{alt_dim}m").update(patch_alt_dim.pop(0))
-
-    for mdata in mdatas:
-        mod_dim_m = getattr(mdata, f"{dim}m")
-        mod_alt_dim_m = getattr(mdata, f"{alt_dim}m")
-        for m in mdata.mod.keys():
-            if m in mod_dim_m:
-                patch_dim.append({m: mod_dim_m.pop(m)})
-            if m in mod_alt_dim_m:
-                patch_alt_dim.append({m: mod_alt_dim_m.pop(m)})
+            if pairwise:
+                concat_pairwise = concat_pairwise_mapping(
+                    mappings=[getattr(m, f"{dim}p") for m in mdatas],
+                    shapes=[m.shape[axis] for m in mdatas],
+                    join_keys=union_keys,
+                )
+            else:
+                concat_pairwise = {}
+    finally:
+        # Un-patch multidimensional annotations
+        for mdata, elems_dim in zip(mdatas, patch_dim, strict=True):
+            getattr(mdata, f"{dim}m").update(elems_dim)
 
     alt_mapping = merge(
         [
-            {k: r(v, axis=0) for k, v in getattr(a, f"{alt_dim}m").items()}
+            {k: r(v, axis=0) for k, v in getattr(a, f"{alt_dim}m").items() if k not in a.mod}
             for r, a in zip(reindexers, mdatas, strict=False)
         ]
     )
