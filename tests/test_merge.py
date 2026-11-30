@@ -3,6 +3,7 @@ from typing import Literal
 
 import numpy as np
 import pytest
+from anndata.tests.helpers import assert_equal
 
 import mudata as md
 
@@ -27,23 +28,17 @@ def test_concat_preserves_input_modality_masks(
     mdata_nouniqueobs: md.MuData, join: Literal["inner", "outer"], merge: Literal["same"] | None
 ):
     mdata1, mdata2 = mdata_nouniqueobs[:15, :].copy(), mdata_nouniqueobs[15:, :].copy()
-    assert isinstance(mdata1, md.MuData)
-    assert isinstance(mdata2, md.MuData)
     mdata1.varm["shared"] = np.ones((mdata1.n_vars, 2))
     mdata2.varm["shared"] = np.ones((mdata2.n_vars, 2))
 
-    orig_obsm = [{k: np.asarray(v).copy() for k, v in m.obsm.items()} for m in (mdata1, mdata2)]
-    orig_varm = [{k: np.asarray(v).copy() for k, v in m.varm.items()} for m in (mdata1, mdata2)]
+    orig_obsm = [m.obsm.copy() for m in (mdata1, mdata2)]  # type: ignore[attr-defined]
+    orig_varm = [m.varm.copy() for m in (mdata1, mdata2)]  # type: ignore[attr-defined]
 
     concatenated = md.concat([mdata1, mdata2], join=join, merge=merge)
 
     for m, exp_obsm, exp_varm in zip((mdata1, mdata2), orig_obsm, orig_varm, strict=True):
-        assert set(m.obsm.keys()) == set(exp_obsm.keys())
-        assert set(m.varm.keys()) == set(exp_varm.keys())
-        for k in exp_obsm:
-            assert np.array_equal(np.asarray(m.obsm[k]), exp_obsm[k])
-        for k in exp_varm:
-            assert np.array_equal(np.asarray(m.varm[k]), exp_varm[k])
+        assert_equal(dict(m.obsm), exp_obsm, exact=True)
+        assert_equal(dict(m.varm), exp_varm, exact=True)
 
     assert set(concatenated.mod.keys()) <= set(concatenated.obsm.keys())
     assert set(concatenated.mod.keys()) <= set(concatenated.varm.keys())
