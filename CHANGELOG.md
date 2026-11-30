@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning][].
 
 - The docs use the shared scverse theme from `scverse-doc` and its sidebar layout: Getting started, Guides, Reference and Project, with a new citation page.
 
+### Fixed
+
+- `mudata.concat()` no longer modifies the `.obsm` and `.varm` attributes of the input `MuData` objects.
+
 ## [0.4.1]
 
 ### Fixed
