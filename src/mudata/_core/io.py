@@ -88,6 +88,7 @@ def _write_use(
     )  # pass all modality accessors to anndata at once so it can do proper validation
 
     disk_mods = f.require_group("mod")
+    disk_mods_names = set(disk_mods.keys())
     for acc in uses:
         if isinstance(acc, ModAcc):
             have_mod.append(acc.scope.mod)
@@ -96,7 +97,7 @@ def _write_use(
 
         mod, inner = _split_mod(acc)
         if mod is not None:
-            if mod not in disk_mods:
+            if mod not in disk_mods_names:
                 raise ValueError(f"Modality {mod!r} is not present on disk, cannot write part of it.")
             modality_part_accessors[mod].append(inner)
             continue
@@ -115,7 +116,7 @@ def _write_use(
                 global_anndata_accessors.append(acc)
 
     if not all(have_globals.values()) and (
-        have_mods and mdata.mod.keys() != set(disk_mods.keys()) or any(mod not in disk_mods for mod in have_mod)
+        have_mods and mdata.mod.keys() != disk_mods_names or any(mod not in disk_mods_names for mod in have_mod)
     ):
         warn(
             "Modalities given in 'use' do not correspond to those already on disk and no global metadata is being written. "
@@ -133,6 +134,9 @@ def _write_use(
                         disk_mods, modname, cast(AnnData, adata), dataset_kwargs=dataset_kwargs
                     )  # handle extras correctly
                 disk_mods.attrs["mod-order"] = list(mods.keys())
+
+                for todelete in disk_mods_names - mods.keys():
+                    del disk_mods[todelete]
             case ModAcc(scope=ModItemAcc(mod=mod)):
                 disk_mods = f.require_group("mod")
                 _write_modality(
