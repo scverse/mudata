@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning][].
 [keep a changelog]: https://keepachangelog.com/en/1.1.0/
 [semantic versioning]: https://semver.org/spec/v2.0.0.html
 
-## [0.4.2] (Unreleased)
+## [0.4.2]
 
 ### Added
 
@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning][].
 ### Fixed
 
 - `mudata.concat()` no longer modifies the `.obsm` and `.varm` attributes of the input `MuData` objects.
+- Compatibility with AnnData 0.14.
 
 ## [0.4.1]
 
