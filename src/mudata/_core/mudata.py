@@ -499,7 +499,9 @@ class MuData:
                                     f"There is no key {index.idx} in MuData .{index.acc.dim} but there is one in {modname} .{index.acc.dim}. Consider running `pull_{index.acc.dim}()` to update global .{index.acc.dim}."
                                 ) from e
                     raise
-            elif isinstance(index, RefAcc | ModAcc | AdAcc | MapAcc):
+            elif isinstance(index, ModAcc):
+                return self.mod[index.mod]
+            elif isinstance(index, RefAcc | AdAcc | MapAcc):
                 return AnnData.__getitem__(self, index)  # type: ignore[call-overload]
         return MuData(self, as_view=True, index=cast(Index, index))
 
@@ -510,6 +512,14 @@ class MuData:
             from anndata.acc import AdAcc, AdRef, MapAcc, RefAcc
 
             from ..acc import ModAcc, MultiModAcc
+
+            if AD_VERSION < Version("0.14dev0"):
+                from ..acc._anndata_013 import _ModalityMapAcc, _ModalityMixin  # type:ignore[attr-defined]
+
+                if isinstance(key, ModAcc | _ModalityMapAcc):
+                    return key.isin(self)
+                elif isinstance(key, _ModalityMixin):
+                    return key in self.mod[key.mod]
 
             if isinstance(key, ModAcc):
                 return key.isin(self)

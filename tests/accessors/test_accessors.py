@@ -342,6 +342,7 @@ def test_set_modmap_raises(mdata_augmented: md.MuData, acc: ad.acc.AdRef | ad.ac
         mdata_augmented[acc] = np.arange(10)
 
 
+@pytest.mark.skipif(anndata_version < Version("0.14dev0"), reason="anndata too old")
 def test_set_unsupported(mdata: md.MuData):
     with pytest.raises(IndexError, match="Cannot index with"):
         mdata[A.obsm] = 1  # type: ignore[index]

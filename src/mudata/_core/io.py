@@ -359,7 +359,10 @@ def write_zarr(
         zarr_format = getattr(ad.settings, "zarr_write_format", 3)
 
     if isinstance(data, AnnData):
-        anndata_write_zarr(store, data, chunks=chunks, use=use, **kwargs)
+        if AD_VERSION < Version("0.14dev0"):
+            anndata_write_zarr(store, data, chunks=chunks, **kwargs)
+        else:
+            anndata_write_zarr(store, data, chunks=chunks, use=use, **kwargs)
     elif isinstance(data, MuData):
         if isinstance(store, Path):
             store = str(store)
