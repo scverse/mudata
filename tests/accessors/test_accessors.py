@@ -5,7 +5,7 @@ from dataclasses import fields
 from importlib import metadata, resources
 from typing import Any
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import build_opener, install_opener, urlopen
 
 import anndata as ad
 import jsonschema
@@ -44,6 +44,9 @@ def mudata_json_schema():
 @pytest.fixture(scope="session")
 def anndata_schema_registry():
     anndata_schema_uri = "https://anndata.scverse.org/page/acc-schema-v1.json"
+    opener = build_opener()
+    opener.addheaders.clear()
+    install_opener(opener)
     try:
         with urlopen(
             anndata_schema_uri.replace("page", "en/latest" if anndata_version.is_prerelease else "en/stable")
