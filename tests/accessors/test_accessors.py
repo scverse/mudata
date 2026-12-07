@@ -5,7 +5,7 @@ from dataclasses import fields
 from importlib import metadata, resources
 from typing import Any
 from urllib.error import HTTPError
-from urllib.request import build_opener, install_opener, urlopen
+from urllib.request import urlopen
 
 import anndata as ad
 import jsonschema
@@ -43,13 +43,10 @@ def mudata_json_schema():
 
 @pytest.fixture(scope="session")
 def anndata_schema_registry():
-    anndata_schema_uri = "https://anndata.scverse.org/page/acc-schema-v1.json"
-    opener = build_opener()
-    opener.addheaders.clear()
-    install_opener(opener)
+    anndata_schema_url = "https://github.com/scverse/anndata/raw/refs/{}/src/anndata/acc/acc-schema-v1.json"
     try:
         with urlopen(
-            anndata_schema_uri.replace("page", "en/latest" if anndata_version.is_prerelease else "en/stable")
+            anndata_schema_url.format("heads/main" if anndata_version.is_prerelease else "tags/" + str(anndata_version))
         ) as response:
             anndata_schema = json.load(response)
     except HTTPError as e:
@@ -59,7 +56,7 @@ def anndata_schema_registry():
         else:
             raise
     schema = referencing.Resource.from_contents(anndata_schema)
-    return referencing.Registry().with_resource(anndata_schema_uri, schema)
+    return referencing.Registry().with_resource("https://anndata.scverse.org/page/acc-schema-v1.json", schema)
 
 
 def test_anndata_accessors(mdata: md.MuData):
