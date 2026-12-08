@@ -1239,8 +1239,8 @@ class MuData:
     def _pull_attr(
         self,
         attr: Literal["obs", "var"],
-        columns: list[str] | None = None,
-        mods: list[str] | None = None,
+        columns: str | Sequence[str] | None = None,
+        mods: str | Sequence[str] | None = None,
         common: bool | None = None,
         join_common: bool | None = None,
         nonunique: bool | None = None,
@@ -1304,7 +1304,7 @@ class MuData:
 
         if mods is not None:
             if isinstance(mods, str):
-                mods = [mods]
+                mods = (mods,)
             if not all(m in self._mod for m in mods):
                 raise ValueError("All mods should be present in mdata.mod")
             elif len(mods) == self.n_mod:
@@ -1340,6 +1340,8 @@ class MuData:
                         RuntimeWarning,
                         stacklevel=2,
                     )
+            if isinstance(columns, str):
+                columns = (columns,)
 
             # keep only requested columns
             cols = {
@@ -1445,8 +1447,8 @@ class MuData:
 
     def pull_obs(
         self,
-        columns: list[str] | None = None,
-        mods: list[str] | None = None,
+        columns: str | Sequence[str] | None = None,
+        mods: str | Sequence[str] | None = None,
         common: bool | None = None,
         join_common: bool | None = None,
         nonunique: bool | None = None,
@@ -1517,8 +1519,8 @@ class MuData:
 
     def pull_var(
         self,
-        columns: list[str] | None = None,
-        mods: list[str] | None = None,
+        columns: str | Sequence[str] | None = None,
+        mods: str | Sequence[str] | None = None,
         common: bool | None = None,
         join_common: bool | None = None,
         nonunique: bool | None = None,
@@ -1590,8 +1592,8 @@ class MuData:
     def _push_attr(
         self,
         attr: Literal["obs", "var"],
-        columns: list[str] | None = None,
-        mods: list[str] | None = None,
+        columns: str | Sequence[str] | None = None,
+        mods: str | Sequence[str] | None = None,
         common: bool | None = None,
         prefixed: bool | None = None,
         drop: bool = False,
@@ -1649,6 +1651,8 @@ class MuData:
                         RuntimeWarning,
                         stacklevel=2,
                     )
+            if isinstance(columns, str):
+                columns = (columns,)
 
             # keep only requested columns
             cols = [
@@ -1714,8 +1718,8 @@ class MuData:
 
     def push_obs(
         self,
-        columns: list[str] | None = None,
-        mods: list[str] | None = None,
+        columns: str | Sequence[str] | None = None,
+        mods: str | Sequence[str] | None = None,
         common: bool | None = None,
         prefixed: bool | None = None,
         drop: bool = False,
@@ -1755,8 +1759,8 @@ class MuData:
 
     def push_var(
         self,
-        columns: list[str] | None = None,
-        mods: list[str] | None = None,
+        columns: str | Sequence[str] | None = None,
+        mods: str | Sequence[str] | None = None,
         common: bool | None = None,
         prefixed: bool | None = None,
         drop: bool = False,
