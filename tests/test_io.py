@@ -232,8 +232,14 @@ def test_write_read_x_none(
 
     f = open_func(path, mode="r")
     with f if isinstance(f, h5py.File) else contextlib.nullcontext():
-        assert "X" not in f["mod"]["m1"]
-        assert "X" in f["mod"]["m2"]
+        mod = f["mod"]
+        assert isinstance(mod, h5py.Group | zarr.Group)
+        m1 = mod["m1"]
+        m2 = mod["m2"]
+        assert isinstance(m1, h5py.Group | zarr.Group)
+        assert isinstance(m2, h5py.Group | zarr.Group)
+        assert "X" not in m1
+        assert "X" in m2
 
     mdata_ = getattr(md, read_func)(path)
     assert mdata_["m1"].X is None
@@ -279,7 +285,11 @@ def test_read_legacy_null_x(filepath_h5mu: Path, filepath_zarr: Path):
     with h5py.File(filepath_h5mu, "r+") as f:
         write_elem(f["mod"]["m1"], "X", None)
     g = zarr.open_group(filepath_zarr, mode="r+")
-    write_elem(g["mod"]["m1"], "X", None)
+    mod_zarr = g["mod"]
+    assert isinstance(mod_zarr, zarr.Group)
+    m1_zarr = mod_zarr["m1"]
+    assert isinstance(m1_zarr, zarr.Group)
+    write_elem(m1_zarr, "X", None)
 
     mdata_h5 = md.read_h5mu(filepath_h5mu)
     assert mdata_h5["m1"].X is None
