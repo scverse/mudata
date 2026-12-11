@@ -248,11 +248,11 @@ def _write_modality(
     if adata.raw is not None:
         adata.strings_to_categoricals(adata.raw.var)
 
-    if write_data:
+    if write_data and (X := adata.X) is not None:
         if chunks is not None and not issparse(adata.X):
-            write_elem(group, "X", adata.X, dataset_kwargs=dict(chunks=chunks, **dataset_kwargs))
+            write_elem(group, "X", X, dataset_kwargs=dict(chunks=chunks, **dataset_kwargs))
         else:
-            write_elem(group, "X", adata.X, dataset_kwargs=dataset_kwargs)
+            write_elem(group, "X", X, dataset_kwargs=dataset_kwargs)
     if adata.raw is not None:
         if write_data or not adata.isbacked:
             write_elem(group, "raw", adata.raw, dataset_kwargs=dataset_kwargs)
@@ -280,7 +280,7 @@ def _write_modality(
     attrs["encoder-version"] = __version__
 
 
-def _write_h5mu(file: h5py.File, mdata: MuData, write_data=True, **kwargs) -> None:
+def _write_h5mu(file: h5py.File, mdata: MuData, **kwargs) -> None:
     from .. import __mudataversion__, __version__
 
     write_elem(file, "obs", mdata.strings_to_categoricals(mdata.obs.copy()), dataset_kwargs=kwargs)
@@ -300,7 +300,11 @@ def _write_h5mu(file: h5py.File, mdata: MuData, write_data=True, **kwargs) -> No
     mod = file.require_group("mod")
     for k, adata in mdata.mod.items():
         _write_modality(
-            mod, k, cast(AnnData, adata), write_data=write_data or not adata.isbacked, dataset_kwargs=kwargs
+            mod,
+            k,
+            cast(AnnData, adata),
+            write_data=not adata.isbacked or adata.filename != Path(file.filename),
+            dataset_kwargs=kwargs,
         )
     mod.attrs["mod-order"] = list(mdata.mod.keys())
 
@@ -360,6 +364,8 @@ def write_zarr(
 
     if isinstance(data, AnnData):
         if AD_VERSION < Version("0.14dev0"):
+            if use is not None:
+                raise RuntimeError("The 'use' argument requires anndata>=0.14.")
             anndata_write_zarr(store, data, chunks=chunks, **kwargs)
         else:
             anndata_write_zarr(store, data, chunks=chunks, use=use, **kwargs)

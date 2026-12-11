@@ -1815,7 +1815,7 @@ class MuData:
 
             self.file.close()
             with h5py.File(self.filename, "a") as f:
-                _write_h5mu(f, self, write_data=False, **kwargs)
+                _write_h5mu(f, self, **kwargs)
         elif filename is None:
             raise ValueError("Provide a filename!")
         else:

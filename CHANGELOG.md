@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning][].
 [keep a changelog]: https://keepachangelog.com/en/1.1.0/
 [semantic versioning]: https://semver.org/spec/v2.0.0.html
 
+## [0.4.3] (Unreleased)
+
+### Fixed
+
+- Writing a MuData object to disk no longer creates an empty scalar on disk for a modality's `.X` attributes that are `None`.
+
 ## [0.4.2]
 
 ### Added
@@ -230,6 +236,7 @@ To copy the annotations explicitly, you will need to use `pull_obs()` and/or `pu
 
 Initial `mudata` release with `MuData`, previously a part of the `muon` framework.
 
+[0.4.3]: https://github.com/scverse/mudata/releases/tag/v0.4.3
 [0.4.2]: https://github.com/scverse/mudata/releases/tag/v0.4.2
 [0.4.1]: https://github.com/scverse/mudata/releases/tag/v0.4.1
 [0.4.0]: https://github.com/scverse/mudata/releases/tag/v0.4.0
