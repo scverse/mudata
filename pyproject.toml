@@ -55,7 +55,7 @@ test = [
   "jsonschema",
   "mudata[io]",
   "pytest",
-  "referencing"
+  "referencing",
 ]
 doc = [
   "anndata>=0.13",
@@ -68,7 +68,7 @@ doc = [
   "scverse-misc[sphinx]>=0.1.1",
   "sphinx>=8.1",
   "sphinx-autodoc-typehints",
-  "sphinxcontrib-bibtex>=1"
+  "sphinxcontrib-bibtex>=1",
 ]
 typecheck = [ "cupy-stubs", "mypy", "pandas-stubs", "scipy-stubs", "types-jsonschema" ]
 
