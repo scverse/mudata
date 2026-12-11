@@ -1808,14 +1808,14 @@ class MuData:
         **kwargs
             Additional arguments to :func:`~mudata.write_h5mu`.
         """
-        from .io import _write_h5mu, write_h5mu
+        from .io import _write_mudata, write_h5mu
 
         if self.isbacked and (filename is None or filename == self.filename):
             import h5py
 
             self.file.close()
             with h5py.File(self.filename, "a") as f:
-                _write_h5mu(f, self, **kwargs)
+                _write_mudata(f, self, write_data=False, **kwargs)
         elif filename is None:
             raise ValueError("Provide a filename!")
         else:

@@ -280,7 +280,7 @@ def _write_modality(
     attrs["encoder-version"] = __version__
 
 
-def _write_h5mu(file: h5py.File, mdata: MuData, **kwargs) -> None:
+def _write_mudata(file: h5py.File | h5py.Group | zarr.Group, mdata: MuData, write_data: bool = True, **kwargs) -> None:
     from .. import __mudataversion__, __version__
 
     write_elem(file, "obs", mdata.strings_to_categoricals(mdata.obs.copy()), dataset_kwargs=kwargs)
@@ -299,13 +299,9 @@ def _write_h5mu(file: h5py.File, mdata: MuData, **kwargs) -> None:
 
     mod = file.require_group("mod")
     for k, adata in mdata.mod.items():
-        _write_modality(
-            mod,
-            k,
-            cast(AnnData, adata),
-            write_data=not adata.isbacked or adata.filename != Path(file.filename),
-            dataset_kwargs=kwargs,
-        )
+        if not isinstance(adata, AnnData):
+            raise ValueError("Only AnnData modalities can be written to disk.")
+        _write_modality(mod, k, adata, write_data=write_data, dataset_kwargs=kwargs)
     mod.attrs["mod-order"] = list(mdata.mod.keys())
 
     attrs = file.attrs
@@ -356,8 +352,6 @@ def write_zarr(
     import zarr
     from anndata._io.zarr import write_zarr as anndata_write_zarr
 
-    from .. import __mudataversion__, __version__
-
     with catch_warnings():
         filterwarnings("ignore", message="This setting will be removed", category=DeprecationWarning)
         zarr_format = getattr(ad.settings, "zarr_write_format", 3)
@@ -385,33 +379,7 @@ def write_zarr(
         if use is not None:
             _write_use(file, data, use, dataset_kwargs=kwargs)
         else:
-            write_elem(file, "obs", data.strings_to_categoricals(data.obs.copy()), dataset_kwargs=kwargs)
-            write_elem(file, "var", data.strings_to_categoricals(data.var.copy()), dataset_kwargs=kwargs)
-            write_elem(file, "obsm", dict(data.obsm), dataset_kwargs=kwargs)
-            write_elem(file, "varm", dict(data.varm), dataset_kwargs=kwargs)
-            write_elem(file, "obsp", dict(data.obsp), dataset_kwargs=kwargs)
-            write_elem(file, "varp", dict(data.varp), dataset_kwargs=kwargs)
-            write_elem(file, "uns", dict(data.uns), dataset_kwargs=kwargs)
-
-            write_elem(file, "obsmap", dict(data.obsmap), dataset_kwargs=kwargs)
-            write_elem(file, "varmap", dict(data.varmap), dataset_kwargs=kwargs)
-
-            attrs = file.attrs
-            attrs["axis"] = data.axis
-
-            mod = file.require_group("mod")
-            for k, adata in data.mod.items():
-                if not isinstance(adata, AnnData):
-                    raise ValueError("Only AnnData modalities can be written to disk.")
-                _write_modality(mod, k, adata, write_data=write_data, chunks=chunks, dataset_kwargs=kwargs)
-
-            mod.attrs["mod-order"] = list(data.mod.keys())
-
-            attrs = file.attrs
-            attrs["encoding-type"] = "mudata"
-            attrs["encoding-version"] = __mudataversion__
-            attrs["encoder"] = "mudata"
-            attrs["encoder-version"] = __version__
+            _write_mudata(file, data, write_data=write_data, **kwargs)
     else:
         raise TypeError("Expected MuData or AnnData object")
 
@@ -454,7 +422,7 @@ def write_h5mu(
             _write_use(f, mdata, use, dataset_kwargs=kwargs)
     else:
         with h5py.File(filename, "w", userblock_size=512) as f:
-            _write_h5mu(f, mdata, **kwargs)
+            _write_mudata(f, mdata, write_data=not mdata.isbacked or mdata.filename != Path(filename), **kwargs)
 
         with Path(filename).open("br+") as f:
             nbytes = f.write(
