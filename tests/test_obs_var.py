@@ -1,8 +1,10 @@
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pandas as pd
 import pytest
+from anndata import AnnData
 
 import mudata as md
 
@@ -147,3 +149,105 @@ def test_names_make_unique(mdata: md.MuData):
 
     with pytest.raises(TypeError, match="axis="):
         getattr(mdata, f"{attr}_names_make_unique")()
+
+
+@pytest.mark.parametrize("axis", (0, 1))
+def test_names_make_unique_preserves_reordered_alignment(axis: Literal[0, 1]):
+    oattr = "var" if axis == 0 else "obs"
+    namesattr = f"{oattr}_names"
+    mapattr = f"{oattr}map"
+    mattr = f"{oattr}m"
+    shared = pd.DataFrame(index=["s0", "s1", "s2"])
+
+    def _make_ad(names: list[str]) -> AnnData:
+        if axis == 0:
+            return AnnData(np.zeros((3, len(names))), obs=shared.copy(), var=pd.DataFrame(index=names))
+        return AnnData(np.zeros((len(names), 3)), obs=pd.DataFrame(index=names), var=shared.copy())
+
+    mdata = md.MuData({"m1": _make_ad(["a0", "a1", "a2"]), "m2": _make_ad(["b0", "b1"])}, axis=axis)
+    getattr(mdata, oattr)["label"] = ["m1_0", "m1_1", "m1_2", "m2_0", "m2_1"]
+    getattr(mdata, mattr)["embed"] = np.arange(5).reshape(5, 1)
+
+    # Rename m1 with an internal duplicate and update() so renamed rows move to the end
+    setattr(mdata["m1"], namesattr, ["x0", "x0", "x2"])
+    with pytest.warns(UserWarning, match="not unique"):
+        mdata.update()
+    assert getattr(mdata, namesattr).tolist() == ["b0", "b1", "x0", "x0", "x2"]
+
+    getattr(mdata, f"{oattr}_names_make_unique")()
+
+    assert getattr(mdata, namesattr).tolist() == ["b0", "b1", "x0", "x0-1", "x2"]
+    assert getattr(mdata, mapattr)["m1"].tolist() == [0, 0, 1, 2, 3]
+    assert getattr(mdata, mapattr)["m2"].tolist() == [1, 2, 0, 0, 0]
+    assert getattr(mdata, oattr)["label"].tolist()[:2] == ["m2_0", "m2_1"]
+    assert getattr(mdata, mattr)["embed"][:2, 0].tolist() == [3, 4]
+    for m, mod in mdata.mod.items():
+        modmap = getattr(mdata, mapattr)[m]
+        mask = modmap > 0
+        assert (getattr(mdata, namesattr)[mask] == getattr(mod, namesattr)[modmap[mask] - 1]).all()
+
+    # Cross-modality duplicate while still in reordered state
+    setattr(mdata["m1"], namesattr, ["x0", "dup", "x2"])
+    setattr(mdata["m2"], namesattr, ["b0", "dup"])
+    with pytest.warns(UserWarning, match="Modality names will be prepended"):
+        getattr(mdata, f"{oattr}_names_make_unique")()
+    assert getattr(mdata, namesattr).tolist() == ["m2:b0", "m2:dup", "m1:x0", "m1:dup", "m1:x2"]
+    for m, mod in mdata.mod.items():
+        modmap = getattr(mdata, mapattr)[m]
+        mask = modmap > 0
+        assert (getattr(mdata, namesattr)[mask] == getattr(mod, namesattr)[modmap[mask] - 1]).all()
+
+
+@pytest.mark.parametrize("axis", (0, 1))
+def test_names_make_unique_on_reordered_view(axis: Literal[0, 1]):
+    oattr = "var" if axis == 0 else "obs"
+    namesattr = f"{oattr}_names"
+    mapattr = f"{oattr}map"
+    shared = pd.DataFrame(index=["s0", "s1", "s2"])
+
+    def _make_ad(names: list[str]) -> AnnData:
+        if axis == 0:
+            return AnnData(np.zeros((3, len(names))), obs=shared.copy(), var=pd.DataFrame(index=names))
+        return AnnData(np.zeros((len(names), 3)), obs=pd.DataFrame(index=names), var=shared.copy())
+
+    with pytest.warns(UserWarning, match="not unique"):
+        mdata = md.MuData({"m1": _make_ad(["a0", "a0", "a2"]), "m2": _make_ad(["b0", "b1"])}, axis=axis)
+    getattr(mdata, oattr)["g"] = ["g0", "g1", "g2", "g3", "g4"]
+    getattr(mdata, oattr).index.name = "my_index"
+
+    order = [4, 2, 0, 3, 1]
+    view = mdata[:, order] if axis == 0 else mdata[order, :]
+    assert view.is_view
+
+    with pytest.warns(UserWarning, match="not unique"):
+        getattr(view, f"{oattr}_names_make_unique")()
+
+    assert not view.is_view
+    assert getattr(view, namesattr).tolist() == ["b1", "a2", "a0", "b0", "a0-1"]
+    assert getattr(view, namesattr).name == "my_index"
+    assert getattr(view, oattr)["g"].tolist() == ["g4", "g2", "g0", "g3", "g1"]
+    for m, mod in view.mod.items():
+        modmap = getattr(view, mapattr)[m]
+        mask = modmap > 0
+        assert (getattr(view, namesattr)[mask] == getattr(mod, namesattr)[modmap[mask] - 1]).all()
+    # Parent MuData must remain untouched
+    assert not getattr(mdata["m1"], namesattr).is_unique
+
+
+def test_names_make_unique_non_bijective_map_fallback():
+    obs = pd.DataFrame(index=["c0", "c1"])
+    mdata = md.MuData(
+        {
+            "m1": AnnData(np.zeros((2, 2)), obs=obs.copy(), var=pd.DataFrame(index=["a0", "a1"])),
+            "m2": AnnData(np.zeros((2, 2)), obs=obs.copy(), var=pd.DataFrame(index=["b0", "b1"])),
+        }
+    )
+    mdata["m1"].var_names = ["a0", "a0"]
+    mdata.varmap.clear()
+    mdata.var_names_make_unique()
+    assert mdata.var_names.is_unique
+    assert set(mdata.var_names) == {"a0", "a0-1", "b0", "b1"}
+    for m, mod in mdata.mod.items():
+        modmap = mdata.varmap[m]
+        mask = modmap > 0
+        assert (mdata.var_names[mask] == mod.var_names[modmap[mask] - 1]).all()

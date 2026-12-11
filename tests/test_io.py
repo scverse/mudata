@@ -8,8 +8,10 @@ import anndata as ad
 import fsspec
 import h5py
 import numpy as np
+import pandas as pd
 import pytest
 import zarr
+from anndata.io import write_elem
 from anndata.tests.helpers import assert_equal
 from scipy.sparse import issparse
 
@@ -202,3 +204,87 @@ def test_validate(mdata: md.MuData, filepath_h5mu: str | Path):
         f.write("foo")
     with pytest.raises(ValueError, match="not an HDF5 file"):
         md.read_h5mu(filepath_h5mu)
+
+
+@pytest.mark.parametrize(
+    ("write_func", "read_func", "open_func", "filepath"),
+    (("write_h5mu", "read_h5mu", h5py.File, "filepath_h5mu"), ("write_zarr", "read_zarr", zarr.open, "filepath_zarr")),
+)
+def test_write_read_x_none(
+    write_func: str,
+    read_func: str,
+    open_func: Callable[..., h5py.File | zarr.Group],
+    filepath: str,
+    request: pytest.FixtureRequest,
+):
+    path = request.getfixturevalue(filepath)
+    obs = pd.DataFrame(index=["c0", "c1", "c2"])
+    mdata = md.MuData(
+        {
+            "m1": ad.AnnData(X=None, obs=obs.copy(), var=pd.DataFrame(index=["a0", "a1"])),
+            "m2": ad.AnnData(
+                X=np.arange(6, dtype=np.float32).reshape(3, 2), obs=obs.copy(), var=pd.DataFrame(index=["b0", "b1"])
+            ),
+        }
+    )
+
+    getattr(mdata, write_func)(path)
+
+    f = open_func(path, mode="r")
+    with f if isinstance(f, h5py.File) else contextlib.nullcontext():
+        assert "X" not in f["mod"]["m1"]
+        assert "X" in f["mod"]["m2"]
+
+    mdata_ = getattr(md, read_func)(path)
+    assert mdata_["m1"].X is None
+    assert_equal(mdata, mdata_, exact=True)
+
+
+def test_h5mu_backed_x_none(filepath_h5mu: Path, filepath2_h5mu: Path):
+    obs = pd.DataFrame(index=["c0", "c1", "c2"])
+    mdata = md.MuData(
+        {
+            "m1": ad.AnnData(X=None, obs=obs.copy(), var=pd.DataFrame(index=["a0", "a1"])),
+            "m2": ad.AnnData(
+                X=np.arange(6, dtype=np.float32).reshape(3, 2), obs=obs.copy(), var=pd.DataFrame(index=["b0", "b1"])
+            ),
+        }
+    )
+    mdata.write_h5mu(filepath_h5mu)
+
+    mdata_backed = md.read_h5mu(filepath_h5mu, backed="r")
+    try:
+        assert "X" not in mdata_backed["m1"].file
+        assert "X" in mdata_backed["m2"].file
+
+        mdata_backed.write_h5mu(filepath2_h5mu)
+        with h5py.File(filepath2_h5mu, "r") as f:
+            assert "X" not in f["mod"]["m1"]
+            assert "X" in f["mod"]["m2"]
+
+        mdata_backed.filename = None
+        assert not mdata_backed.isbacked
+        assert mdata_backed["m1"].X is None
+        assert_equal(mdata, mdata_backed, exact=True)
+    finally:
+        mdata_backed.file.close()
+
+
+def test_read_legacy_null_x(filepath_h5mu: Path, filepath_zarr: Path):
+    obs = pd.DataFrame(index=["c0", "c1"])
+    mdata = md.MuData({"m1": ad.AnnData(X=None, obs=obs.copy(), var=pd.DataFrame(index=["a0", "a1"]))})
+    mdata.write_h5mu(filepath_h5mu)
+    mdata.write_zarr(filepath_zarr)
+
+    with h5py.File(filepath_h5mu, "r+") as f:
+        write_elem(f["mod"]["m1"], "X", None)
+    g = zarr.open_group(filepath_zarr, mode="r+")
+    write_elem(g["mod"]["m1"], "X", None)
+
+    mdata_h5 = md.read_h5mu(filepath_h5mu)
+    assert mdata_h5["m1"].X is None
+    assert_equal(mdata, mdata_h5, exact=True)
+
+    mdata_zarr = md.read_zarr(filepath_zarr)
+    assert mdata_zarr["m1"].X is None
+    assert_equal(mdata, mdata_zarr, exact=True)

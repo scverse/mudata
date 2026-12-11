@@ -903,6 +903,8 @@ class MuData:
             raise TypeError(
                 f"This operation is only supported on MuData objects with `axis={1 - axis}`. This MuData has `axis={self.axis}`."
             )
+        if self.is_view:
+            self._init_as_actual(self.copy())
         namesattr = f"{attr}_names"
 
         for mod in self._mod.values():
@@ -929,16 +931,52 @@ class MuData:
                             setattr(mod, namesattr, m + ":" + getattr(mod, namesattr).astype(str))
                         raise StopIteration()  # break out of both loops
 
-        mod_sum = np.sum([a.shape[axis] for a in self._mod.values()])
-        if mod_sum != self.shape[axis]:
+        n = self.shape[axis]
+        mod_sum = sum(a.shape[axis] for a in self._mod.values())
+        if mod_sum != n:
+            self._update_attr(attr, axis=axis)  # global names set by update
+            return
+
+        attrmap = getattr(self, f"{attr}map")
+        positions = np.full(n, -1, dtype=np.intp)
+        valid = True
+        offset = 0
+        for m, mod in self._mod.items():
+            mod_size = mod.shape[axis]
+            if m not in attrmap:
+                valid = False
+                break
+            modmap = attrmap[m]
+            if modmap.shape != (n,):
+                valid = False
+                break
+            mask = modmap > 0
+            idx = modmap[mask]
+            if idx.size != mod_size or not (idx <= mod_size).all() or not (positions[mask] == -1).all():
+                valid = False
+                break
+            positions[mask] = offset + (idx.astype(np.intp) - 1)
+            offset += mod_size
+
+        if valid and (positions >= 0).all():
+            seen = np.zeros(n, dtype=bool)
+            seen[positions] = True
+            valid = bool(seen.all())
+        else:
+            valid = False
+
+        if not valid:
+            if hasattr(self, f"_{attr}hash"):
+                delattr(self, f"_{attr}hash")
             self._update_attr(attr, axis=axis)  # global names set by update
         else:
             attrval = getattr(self, attr)
 
             # self._set_names replaces the names of each modality. Unnecessary here, since the names are coming directly from the modalities
-            attrval.index = pd.Index([], name=attrval.index.name).append(
+            concat_names = pd.Index([], name=attrval.index.name).append(
                 [getattr(mod, namesattr) for mod in self._mod.values()]
             )
+            attrval.index = concat_names[positions].rename(attrval.index.name)
 
     def obs_names_make_unique(self) -> None:
         """

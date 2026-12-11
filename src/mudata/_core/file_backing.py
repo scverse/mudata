@@ -93,7 +93,9 @@ class AnnDataFileManager(_AnnDataFileManager):
         self._parent._close()
 
     def _to_memory_mode(self) -> None:
-        X = self._adata.X[()]
+        if not self.is_open:
+            self.open()
+        X = self._adata.X[()] if "X" in self and self._adata.X is not None else None
         if self._adata.raw is not None:
             self._adata.raw._X = self._adata.raw.X[()]
         self.close()

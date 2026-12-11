@@ -249,10 +249,14 @@ def _write_modality(
         adata.strings_to_categoricals(adata.raw.var)
 
     if write_data:
-        if chunks is not None and not issparse(adata.X):
-            write_elem(group, "X", adata.X, dataset_kwargs=dict(chunks=chunks, **dataset_kwargs))
-        else:
-            write_elem(group, "X", adata.X, dataset_kwargs=dataset_kwargs)
+        if adata.isbacked and not adata.file.is_open:
+            adata.file.open()
+        X = adata.X if not adata.isbacked or "X" in adata.file else None
+        if X is not None:
+            if chunks is not None and not issparse(X):
+                write_elem(group, "X", X, dataset_kwargs=dict(chunks=chunks, **dataset_kwargs))
+            else:
+                write_elem(group, "X", X, dataset_kwargs=dataset_kwargs)
     if adata.raw is not None:
         if write_data or not adata.isbacked:
             write_elem(group, "raw", adata.raw, dataset_kwargs=dataset_kwargs)
@@ -269,7 +273,9 @@ def _write_modality(
     write_elem(group, "varm", dict(adata.varm), dataset_kwargs=dataset_kwargs)
     write_elem(group, "obsp", dict(adata.obsp), dataset_kwargs=dataset_kwargs)
     write_elem(group, "varp", dict(adata.varp), dataset_kwargs=dataset_kwargs)
-    write_elem(group, "layers", {k: v for k, v in adata.layers.items() if k is not None}, dataset_kwargs=dataset_kwargs)
+    write_elem(
+        group, "layers", {k: adata.layers[k] for k in adata.layers if k is not None}, dataset_kwargs=dataset_kwargs
+    )
     write_elem(group, "uns", dict(adata.uns), dataset_kwargs=dataset_kwargs)
     _write_mod_extras(group, adata, dataset_kwargs)
 
