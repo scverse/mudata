@@ -533,7 +533,6 @@ class MuData:
     def __setitem__(self, index: str | AdRef | RefAcc | AdAcc, value: object) -> None:
         if isinstance(index, str) and isinstance(value, AnnData | MuData):
             self._mod[index] = value
-            return
 
         with suppress(ImportError):
             from anndata.acc import AdAcc, AdRef, MapAcc, RefAcc
@@ -628,22 +627,18 @@ class MuData:
             data_mod[colname] = col.astype(np.uint32)
             return colname
 
-        def reorder_data_mod(data_mod):
-            if (
-                axis == self._axis
-                or self._axis == -1
-                or data_global.shape[0] != data_mod.shape[0]
-                or list(self.mod.keys()) != list(attrmap.keys())
-                or any((attrmap[modname] > 0).sum() != mod.shape[axis] for modname, mod in self._mod.items())
-            ):
-                # reorder new index to conform to the old index as much as possible
-                kept_idx = data_global.index[data_global.index.isin(data_mod.index)]
-                new_idx = data_mod.index[~data_mod.index.isin(data_global.index)]
-                data_mod = data_mod.loc[kept_idx.append(new_idx), :]
-            else:
-                # attr_names renamed in modality on non-shared axis
-                kept_idx = new_idx = data_global.index
+        kept_idx: Any
+        new_idx: Any
 
+        def reorder_data_mod():
+            nonlocal kept_idx, new_idx, data_mod
+            # reorder new index to conform to the old index as much as possible
+            kept_idx = data_global.index[data_global.index.isin(data_mod.index)]
+            new_idx = data_mod.index[~data_mod.index.isin(data_global.index)]
+            data_mod = data_mod.loc[kept_idx.append(new_idx), :]
+
+        def calc_attrm_update():
+            nonlocal index_order, can_update
             index_order = data_global.index.get_indexer(data_mod.index)
             can_update = (
                 new_idx.shape[0] == 0  # filtered or reordered
@@ -656,7 +651,6 @@ class MuData:
                     axis != self.axis and axis != -1 and data_mod.shape[0] > data_global.shape[0]
                 )  # new modality added and concacenated
             )
-            return data_mod, index_order, can_update
 
         #
         # Join modality .obs/.var tables
@@ -677,7 +671,8 @@ class MuData:
                 )
 
             if data_global.shape[0] > 0:
-                data_mod, index_order, can_update = reorder_data_mod(data_mod)
+                reorder_data_mod()
+                calc_attrm_update()
 
             data_mod = _restore_index(data_mod)
             data_global = _restore_index(data_global)
@@ -725,7 +720,8 @@ class MuData:
                     data_mod.join(data_global.convert_dtypes(), how="left", sort=False)
                 )
 
-                data_mod, index_order, can_update = reorder_data_mod(data_mod)
+                reorder_data_mod()
+                calc_attrm_update()
 
                 if need_unique:
                     data_mod = _restore_index(data_mod)

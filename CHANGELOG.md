@@ -13,7 +13,6 @@ and this project adheres to [Semantic Versioning][].
 ### Fixed
 
 - Writing a MuData object to disk no longer creates an empty scalar on disk for a modality's `.X` attributes that are `None`.
-- `update()` now tries harder to preserve the original global order if a modality's `var_names` were renamed.
 
 ## [0.4.2]
 
