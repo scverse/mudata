@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from anndata.tests.helpers import assert_equal
 
 import mudata as md
 
@@ -147,3 +148,16 @@ def test_names_make_unique(mdata: md.MuData):
 
     with pytest.raises(TypeError, match="axis="):
         getattr(mdata, f"{attr}_names_make_unique")()
+
+
+@pytest.mark.parametrize("mdata", (0, 1), indirect=True)
+def test_names_make_unique_update_renamed(mdata: md.MuData):
+    oattr = "var" if mdata.axis == 0 else "obs"
+    namesattr = f"{oattr}_names"
+    namesfun = getattr(mdata, f"{oattr}_names_make_unique")
+
+    setattr(mdata["mod2"], namesattr, [f"test_renamed{i}" for i in range(mdata["mod2"].shape[1 - mdata.axis])])
+    mdata.update()
+    old_names = getattr(mdata, namesattr)
+    namesfun()
+    assert_equal(old_names, getattr(mdata, namesattr), exact=True)

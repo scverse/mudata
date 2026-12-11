@@ -897,8 +897,7 @@ class MuData:
         join_common = self.axis == 1
         self._update_attr("obs", axis=0, join_common=join_common)
 
-    def _names_make_unique(self, attr: Literal["obs", "var"]) -> None:
-        axis = 0 if attr == "obs" else 1
+    def _names_make_unique(self, attr: Literal["obs", "var"], axis: Literal[0, 1]) -> None:
         if self.axis != 1 - axis:
             raise TypeError(
                 f"This operation is only supported on MuData objects with `axis={1 - axis}`. This MuData has `axis={self.axis}`."
@@ -935,10 +934,14 @@ class MuData:
         else:
             attrval = getattr(self, attr)
 
+            new_names = np.empty(self.shape[axis], dtype=object)
+            attrmap = getattr(self, f"{attr}map")
+            for modname, mod in self.mod.items():
+                modmap = attrmap[modname]
+                mask = modmap > 0
+                new_names[mask] = getattr(mod, namesattr)[modmap[mask] - 1]
             # self._set_names replaces the names of each modality. Unnecessary here, since the names are coming directly from the modalities
-            attrval.index = pd.Index([], name=attrval.index.name).append(
-                [getattr(mod, namesattr) for mod in self._mod.values()]
-            )
+            attrval.index = new_names
 
     def obs_names_make_unique(self) -> None:
         """
@@ -946,7 +949,7 @@ class MuData:
 
         If there are :attr:`obs_names` which are the same for multiple modalities, append the modality name to all obs_names.
         """
-        self._names_make_unique("obs")
+        self._names_make_unique("obs", 0)
 
     def _set_names(self, attr: Literal["obs", "var"], axis: int, names: Sequence[str] | pd.Index[str]) -> None:
         if isinstance(names, pd.Index):
@@ -1049,7 +1052,7 @@ class MuData:
 
         If there are :attr:`obs_names` which are the same for multiple modalities, append the modality name to all obs_names.
         """
-        self._names_make_unique("var")
+        self._names_make_unique("var", 1)
 
     @property
     def var_names(self) -> pd.Index:

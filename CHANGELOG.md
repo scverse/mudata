@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning][].
 ### Fixed
 
 - Writing a MuData object to disk no longer creates an empty scalar on disk for a modality's `.X` attributes that are `None`.
+- Calling `obs_names_make_unique()` / `var_names_make_unique()` after renaming some `.obs` / `.vars` of a modality and `update()`ing
+  no longer sets the global `obs_names` / `var_names` in the wrong order.
 
 ## [0.4.2]
 
@@ -70,7 +72,7 @@ and this project adheres to [Semantic Versioning][].
 
 ### Fixed
 
-- `make_obs_names_unique` and `make_var_names_unique` now preserve the `.obs.index.name` / `.var.index.name` of each modality and of the MuData object.
+- `obs_names_make_unique` and `var_names_make_unique` now preserve the `.obs.index.name` / `.var.index.name` of each modality and of the MuData object.
 - Compatibility with AnnData 0.13.
 
 ## [0.3.8]
