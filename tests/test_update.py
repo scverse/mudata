@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from anndata import AnnData
+from anndata.tests.helpers import assert_equal
 from scipy.sparse import csc_array, csr_array
 
 from mudata import MuData
@@ -454,13 +455,16 @@ def test_update_after_obs_reordered(mdata: MuData):
     """
     attr = "obs" if mdata.axis == 0 else "var"
     oattr = "var" if mdata.axis == 0 else "obs"
+    namesattr = f"{attr}_names"
 
+    old_attrnames = getattr(mdata, namesattr)
     some_obs_names = mdata.obs_names.values[:2]
 
     true_obsm_values = get_attrm_values(mdata, "obs", "test", some_obs_names)
 
     mdata.mod["mod1"] = mdata["mod1"][::-1].copy()
     mdata.update()
+    assert_equal(getattr(mdata, namesattr), old_attrnames, exact=True)
     assert getattr(mdata, attr).index.name == f"{attr}_idx"
     assert getattr(mdata, oattr).index.name == f"{oattr}_idx"
 
@@ -474,3 +478,34 @@ def test_update_after_obs_reordered(mdata: MuData):
     test_obsm_values = get_attrm_values(mdata, "obs", "test", some_obs_names)
 
     assert (true_obsm_values == test_obsm_values).all()
+
+
+def test_update_after_var_renamed(mdata: MuData):
+    """Update should preserve the order if a modality's var_names were simply renamed."""
+
+    attr = "var" if mdata.axis == 0 else "obs"
+    namesattr = f"{attr}_names"
+    mapattr = f"{attr}map"
+
+    old_varnames = getattr(mdata, namesattr).to_numpy()
+    old_varmap = {modname: map.copy() for modname, map in getattr(mdata, mapattr).items()}
+
+    new_mod1_names = [f"new_name_{i}" for i in range(mdata.mod["mod1"].shape[1 - mdata.axis])]
+
+    expected_varnames = old_varnames.copy()
+    old_map = old_varmap["mod1"]
+    mask = old_map > 0
+    expected_varnames[old_map[mask] - 1] = new_mod1_names
+
+    setattr(mdata.mod["mod1"], namesattr, new_mod1_names)
+    mdata.update()
+
+    assert_equal(expected_varnames, getattr(mdata, namesattr), exact=True)
+    assert_equal(old_varmap, getattr(mdata, mapattr), exact=True)
+
+    mod1 = mdata.mod["mod1"]
+    del mdata.mod["mod1"]
+    mdata["mod1"] = mod1
+    mdata.update()
+
+    assert_equal(expected_varnames, getattr(mdata, namesattr), exact=True)
