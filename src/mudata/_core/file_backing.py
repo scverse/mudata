@@ -7,13 +7,20 @@ import h5py
 from anndata._core.file_backing import AnnDataFileManager as _AnnDataFileManager
 
 
+# AnnDataFileManager takes a weakref to the passed object, so None, object(), and other buildints don't work
+# using a surrogate instead of an empty AnnData skips all the AnnData init logic, which is useful in
+# performance-critical contexts
+class _AnnDataSurrogate:
+    pass
+
+
 class MuDataFileManager(_AnnDataFileManager):
     def __init__(self, filename: str | PathLike | None = None, filemode: Literal["r", "r+"] | None = None):
         self._counter = 0
         self._children: set[AnnDataFileManager] = set()
         if filename is not None:
             filename = Path(filename)
-        super().__init__(ad.AnnData(), filename, filemode)
+        super().__init__(_AnnDataSurrogate(), filename, filemode)  # type:ignore[arg-type]
 
     def open(
         self, filename: str | PathLike | None = None, filemode: Literal["r", "r+"] | None = None, add_ref=False

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from collections import Counter
+from collections import Counter, UserDict
 from collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, MutableMapping, Sequence, ValuesView
 from contextlib import suppress
 from copy import copy, deepcopy
@@ -19,7 +19,7 @@ import pandas as pd
 from anndata import AnnData
 from anndata._core.aligned_mapping import AxisArrays, AxisArraysView, PairwiseArrays
 from anndata._core.index import _normalize_indices
-from anndata._core.views import DataFrameView, _resolve_idxs
+from anndata._core.views import DataFrameView, _resolve_idxs, view_update
 from anndata.typing import Index
 from anndata.utils import convert_to_dict
 from legacy_api_wrap import legacy_api
@@ -109,6 +109,12 @@ class ViewModalityMapAxisArrays(ModalityMapAxisArrays):
     def __iter__(self) -> Iterator[str]:
         yield from self.keys()
 
+    def __len__(self) -> int:
+        return len(getattr(cast(MuData, self.parent)._mudata_ref, self.attrname))
+
+    def __contains__(self, key: object) -> bool:
+        return key in getattr(cast(MuData, self.parent)._mudata_ref, self.attrname)
+
     def __getitem__(self, key: str, /):
         try:
             return super().__getitem__(key)
@@ -122,7 +128,7 @@ class ViewModalityMapAxisArrays(ModalityMapAxisArrays):
             return view_map
 
 
-class ModDict(dict):
+class ModDict(UserDict[str, "AnnData | MuData"]):
     def _repr_hierarchy(
         self, nest_level: int = 0, is_last: bool = False, active_levels: list[int] | None = None
     ) -> str:
@@ -177,6 +183,48 @@ class ModDict(dict):
             └── hvg-filtered AnnData (3000 x 4000)
         """
         return "MuData" + self._repr_hierarchy()
+
+
+class ModDictView(ModDict):
+    def __init__(self, parent: MuData):
+        super().__init__()
+        self._parent = parent
+
+    def __missing__(self, key: str, /):
+        mudata_ref = cast(MuData, self._parent._mudata_ref)
+        cobsidx: slice | np.ndarray[tuple[int]]
+        cvaridx: slice | np.ndarray[tuple[int]]
+        cobsidx, cvaridx = (mudata_ref.obsmap[key][self._parent._oidx], mudata_ref.varmap[key][self._parent._vidx])  # type:ignore[index]
+        cobsidx, cvaridx = cobsidx[cobsidx > 0] - 1, cvaridx[cvaridx > 0] - 1
+        mod = mudata_ref.mod[key]
+        if len(cobsidx) > 0 and len(cvaridx) > 0:
+            if len(cobsidx) == mod.n_obs and np.all(np.diff(cobsidx) == 1):
+                cobsidx = slice(None)
+            if len(cvaridx) == mod.n_vars and np.all(np.diff(cvaridx) == 1):
+                cvaridx = slice(None)
+        mod = mod[cobsidx, cvaridx]
+        super().__setitem__(key, mod)
+        return mod
+
+    def keys(self) -> KeysView:
+        return self._parent._mudata_ref.mod.keys()  # type:ignore[union-attr] # parent is view
+
+    def __iter__(self) -> Iterator[str]:
+        yield from self.keys()
+
+    def __len__(self) -> int:
+        return len(self._parent._mudata_ref.mod)  # type:ignore[union-attr] # parent is view
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._parent._mudata_ref.mod  # type:ignore[union-attr] # parent is view
+
+    def __setitem__(self, key: str, item: AnnData | MuData) -> None:
+        with view_update(self._parent, "mod", ()) as mods:  # type:ignore[arg-type]
+            mods[key] = item
+
+    def __delitem__(self, key: str) -> None:
+        with view_update(self._parent, "mod", ()) as mods:  # type:ignore[arg-type]
+            del mods[key]
 
 
 class MuData:
@@ -321,18 +369,7 @@ class MuData:
             )
             mudata_ref = mudata_ref._mudata_ref  # type:ignore[assignment]
 
-        self._mod = ModDict()
-        for m, a in mudata_ref.mod.items():
-            cobsidx: slice | np.ndarray[tuple[int]]
-            cvaridx: slice | np.ndarray[tuple[int]]
-            cobsidx, cvaridx = mudata_ref.obsmap[m][obsidx], mudata_ref.varmap[m][varidx]  # type: ignore[index]
-            cobsidx, cvaridx = cobsidx[cobsidx > 0] - 1, cvaridx[cvaridx > 0] - 1
-            if len(cobsidx) > 0 and len(cvaridx) > 0:
-                if len(cobsidx) == a.n_obs and np.all(np.diff(cobsidx) == 1):
-                    cobsidx = slice(None)
-                if len(cvaridx) == a.n_vars and np.all(np.diff(cvaridx) == 1):
-                    cvaridx = slice(None)
-            self._mod[m] = a[cobsidx, cvaridx]
+        self._mod = ModDictView(self)
 
         self._obs = DataFrameView(mudata_ref.obs.iloc[obsidx, :], view_args=(self, "obs"))  # type: ignore[arg-type, index]
         self._obsm = mudata_ref.obsm._view(self, (obsidx,))  # type: ignore[attr-defined]
@@ -645,8 +682,8 @@ class MuData:
         index_order = None
         can_update = True
 
-        def fix_attrmap_col(data_mod: pd.DataFrame, mod: str, rowcol: str) -> str:
-            colname = mod + ":" + rowcol
+        def fix_attrmap_col(data_mod: pd.DataFrame, modname: str, rowcol: str) -> str:
+            colname = modname + ":" + rowcol
             # use 0 as special value for missing
             # we could use a pandas.array, which has missing values support, but then we get an Exception upon hdf5 write
             # also, this is compatible to Muon.jl
@@ -688,8 +725,8 @@ class MuData:
             # Shared axis
             data_mod = pd.concat(dfs, join="outer", axis=1 if axis == self._axis or self._axis == -1 else 0, sort=False)
             data_mod.index.name = prev_index_name
-            for mod in self._mod.keys():
-                fix_attrmap_col(data_mod, mod, rowcol)
+            for modname in self._mod.keys():
+                fix_attrmap_col(data_mod, modname, rowcol)
 
             data_mod = _make_index_unique(data_mod, force=attr_intersecting)
             data_global = _make_index_unique(data_global, force=attr_intersecting)
@@ -714,18 +751,18 @@ class MuData:
             data_mod = _restore_index(data_mod)
             data_mod.index.set_names(rowcol, inplace=True)
             data_global.index.set_names(rowcol, inplace=True)
-            for mod, amod in self._mod.items():
-                colname = fix_attrmap_col(data_mod, mod, rowcol)
-                if mod in attrmap:
-                    modmap = attrmap[mod]
+            for modname, mod in self._mod.items():
+                colname = fix_attrmap_col(data_mod, modname, rowcol)
+                if modname in attrmap:
+                    modmap = attrmap[modname]
                     modmask = modmap > 0
                     # only use unchanged modalities for ordering
                     if (
-                        modmask.sum() == getattr(amod, attr).shape[0]
-                        and (getattr(amod, attr).index[modmap[modmask] - 1] == prev_index[modmask]).all()
+                        modmask.sum() == getattr(mod, attr).shape[0]
+                        and (getattr(mod, attr).index[modmap[modmask] - 1] == prev_index[modmask]).all()
                     ):
                         data_mod = data_mod.set_index(colname, append=True)
-                        data_global = data_global.set_index(attrmap[mod].reshape(-1), append=True)
+                        data_global = data_global.set_index(attrmap[modname].reshape(-1), append=True)
                         data_global.index.set_names(colname, level=-1, inplace=True)
 
             if data_global.shape[0] > 0:
@@ -781,8 +818,8 @@ class MuData:
         # this needs to be after setting _obs/_var due to dimension checking in the aligned mapping
         attrmap.clear()
         attrmap.update(mdict)
-        for mod, mapping in mdict.items():
-            attrm[mod] = mapping > 0
+        for modname, mapping in mdict.items():
+            attrm[modname] = mapping > 0
 
         if index_order is not None:
             if can_update:
@@ -835,8 +872,8 @@ class MuData:
         if attr_changed:
             if not hasattr(self, _attrhash):
                 setattr(self, _attrhash, {})
-            for m, mod in self._mod.items():
-                getattr(self, _attrhash)[m] = (
+            for modname, mod in self._mod.items():
+                getattr(self, _attrhash)[modname] = (
                     sha1(np.ascontiguousarray(getattr(mod, attr).index.values)).hexdigest(),
                     sha1(np.ascontiguousarray(getattr(mod, attr).columns.values)).hexdigest(),
                 )
@@ -879,7 +916,7 @@ class MuData:
             for modname, mod in self._mod.items():
                 mod.X = None
                 if not isinstance(mod.file, AnnDataFileManager):
-                    mod.file = AnnDataFileManager(mod, modname, self.file)
+                    mod.file = AnnDataFileManager(mod, modname, self.file)  # type:ignore[arg-type]
 
     @property
     def obs(self) -> pd.DataFrame:
@@ -2000,7 +2037,7 @@ class MuData:
             mods += "<br>"
 
             # X
-            mods += block_matrix(dat, "X", "Matrix")
+            mods += block_matrix(cast(AnnData, dat), "X", "Matrix")
             # Layers
             mods += details_block_table(dat, "layers", "Layers", expand & 0b001, dims=False)
             # Metadata
