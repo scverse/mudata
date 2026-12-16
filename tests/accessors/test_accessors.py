@@ -25,6 +25,13 @@ from mudata.acc import A
 
 @pytest.fixture
 def mdata_augmented(mdata: md.MuData, rng: np.random.Generator):
+    for mod in mdata.mod.values():
+        if "obs_2" not in mod.obs_names:
+            obs_names = mod.obs_names.to_list()
+            obs_names[5] = "obs_2"
+            mod.obs_names = obs_names
+    mdata = md.MuData(mdata.mod)
+
     mdata.uns["test_ad"] = mdata["mod2"].copy()
     mdata["mod2"].uns["test_ad"] = mdata["mod1"].copy()
     mdata["mod1"].layers["counts"] = rng.poisson(1, size=mdata["mod1"].shape)  # type: ignore[index]
@@ -77,16 +84,16 @@ PATHS = [
     (A.mod["mod1"].var, lambda md: md.mod["mod1"].var),
     (A.mod["mod1"].var["assert-bool"], lambda md: md.mod["mod1"].var["assert-bool"].array),
     (A.mod["mod1"].X, lambda md: md.mod["mod1"].X),
-    (A.mod["mod1"].X[2, :], lambda md: md.mod["mod1"][2, :].X.squeeze()),
+    (A.mod["mod1"].X["obs_2", :], lambda md: md.mod["mod1"]["obs_2", :].X.squeeze()),
     (A.mod["mod1"].X[:, "mod1_var_1"], lambda md: md.mod["mod1"][:, "mod1_var_1"].X.squeeze()),
     (A["mod1"].layers, lambda md: md["mod1"].layers),
     (A["mod1"].layers["counts"], lambda md: md["mod1"].layers["counts"]),
-    (A["mod1"].layers["counts"][2, :], lambda md: md["mod1"][2, :].layers["counts"].squeeze()),
+    (A["mod1"].layers["counts"]["obs_2", :], lambda md: md["mod1"]["obs_2", :].layers["counts"].squeeze()),
     (A["mod2"].varm, lambda md: md["mod2"].varm),
     (A["mod2"].varm["test"], lambda md: md["mod2"].varm["test"]),
     (A["mod2"].obsp, lambda md: md["mod2"].obsp),
     (A["mod2"].obsp["test"], lambda md: md["mod2"].obsp["test"]),
-    (A["mod2"].obsp["test"][:, 3], lambda md: md["mod2"].obsp["test"][:, 3]),
+    (A["mod2"].obsp["test"][:, "obs_2"], lambda md: md["mod2"].obsp["test"][:, md["mod2"].obs_names.get_loc("obs_2")]),
     (A.obsmap, lambda md: md.obsmap),
     (A.varmap, lambda md: md.varmap),
     (A.obsmap["mod1"], lambda md: md.obsmap["mod1"]),
