@@ -25,6 +25,13 @@ from mudata.acc import A
 
 @pytest.fixture
 def mdata_augmented(mdata: md.MuData, rng: np.random.Generator):
+    for mod in mdata.mod.values():
+        if "obs_2" not in mod.obs_names:
+            obs_names = mod.obs_names.to_list()
+            obs_names[5] = "obs_2"
+            mod.obs_names = obs_names
+    mdata = md.MuData(mdata.mod)
+
     mdata.uns["test_ad"] = mdata["mod2"].copy()
     mdata["mod2"].uns["test_ad"] = mdata["mod1"].copy()
     mdata["mod1"].layers["counts"] = rng.poisson(1, size=mdata["mod1"].shape)  # type: ignore[index]
@@ -86,7 +93,7 @@ PATHS = [
     (A["mod2"].varm["test"], lambda md: md["mod2"].varm["test"]),
     (A["mod2"].obsp, lambda md: md["mod2"].obsp),
     (A["mod2"].obsp["test"], lambda md: md["mod2"].obsp["test"]),
-    (A["mod2"].obsp["test"][:, "obs_3"], lambda md: md["mod2"].obsp["test"][:, md["mod2"].obs_names.get_loc("obs_3")]),
+    (A["mod2"].obsp["test"][:, "obs_2"], lambda md: md["mod2"].obsp["test"][:, md["mod2"].obs_names.get_loc("obs_2")]),
     (A.obsmap, lambda md: md.obsmap),
     (A.varmap, lambda md: md.varmap),
     (A.obsmap["mod1"], lambda md: md.obsmap["mod1"]),

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import warnings
 from collections import Counter
-from collections.abc import ItemsView, Iterable, Iterator, Mapping, MutableMapping, Sequence, ValuesView
+from collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, MutableMapping, Sequence, ValuesView
 from contextlib import suppress
 from copy import copy, deepcopy
 from functools import reduce
@@ -19,7 +19,7 @@ import pandas as pd
 from anndata import AnnData
 from anndata._core.aligned_mapping import AxisArrays, AxisArraysView, PairwiseArrays
 from anndata._core.index import _normalize_indices
-from anndata._core.views import DataFrameView
+from anndata._core.views import DataFrameView, _resolve_idxs
 from anndata.typing import Index
 from anndata.utils import convert_to_dict
 from legacy_api_wrap import legacy_api
@@ -96,6 +96,30 @@ class ModalityMapAxisArrays(AxisArrays):
 
     def values(self) -> ModalityMapValuesView:
         return ModalityMapValuesView(self)
+
+    @property
+    def attrname(self) -> str:
+        return f"{self.dim}map"
+
+
+class ViewModalityMapAxisArrays(ModalityMapAxisArrays):
+    def keys(self) -> KeysView:
+        return getattr(cast(MuData, self.parent)._mudata_ref, self.attrname).keys()
+
+    def __iter__(self) -> Iterator[str]:
+        yield from self.keys()
+
+    def __getitem__(self, key: str, /):
+        try:
+            return super().__getitem__(key)
+        except KeyError:
+            ref_map = getattr(cast(MuData, self.parent)._mudata_ref, self.attrname)[key]
+            view_map = np.zeros((self.parent.shape[self._axis]), dtype=ref_map.dtype)
+            ref_idx = self.parent._oidx if self._axis == 0 else self.parent._vidx
+            cidx = ref_map[ref_idx] > 0
+            view_map[cidx] = np.arange(cidx.sum()) + 1
+            self[key] = view_map
+            return view_map
 
 
 class ModDict(dict):
@@ -279,9 +303,23 @@ class MuData:
         # to handle single-element subsets, otherwise when subsetting a Dataframe
         # we get a Series
         if isinstance(obsidx, Integral):
+            if not -mudata_ref.n_obs <= obsidx < mudata_ref.n_obs:
+                raise IndexError(f"Observation index `{obsidx}` is out of range.")
+            obsidx += mudata_ref.n_obs * (obsidx < 0)
             obsidx = slice(obsidx, obsidx + 1)
         if isinstance(varidx, Integral):
+            if not -mudata_ref.n_vars <= varidx < mudata_ref.n_vars:
+                raise IndexError(f"Variable index `{obsidx}` is out of range.")
+            varidx += mudata_ref.n_vars * (varidx < 0)
             varidx = slice(varidx, varidx + 1)
+
+        if mudata_ref.is_view:
+            obsidx, varidx = _resolve_idxs(  # type:ignore[assignment]
+                (mudata_ref._oidx, mudata_ref._vidx),  # type:ignore[has-type]
+                (obsidx, varidx),  # type:ignore[arg-type]
+                mudata_ref._mudata_ref,  # type:ignore[arg-type]
+            )
+            mudata_ref = mudata_ref._mudata_ref  # type:ignore[assignment]
 
         self._mod = ModDict()
         for m, a in mudata_ref.mod.items():
@@ -303,15 +341,8 @@ class MuData:
         self._varm = mudata_ref.varm._view(self, (varidx,))  # type: ignore[attr-defined]
         self._varp = mudata_ref.varp._view(self, (varidx, varidx))  # type: ignore[attr-defined]
 
-        for axis, attr, idx in ((0, "obs", obsidx), (1, "var", varidx)):
-            posmap = {}
-            size = getattr(self, attr).shape[0]
-            for mod, mapping in getattr(mudata_ref, attr + "map").items():
-                cposmap = np.zeros((size,), dtype=mapping.dtype)
-                cidx = mapping[idx] > 0
-                cposmap[cidx > 0] = np.arange(cidx.sum()) + 1
-                posmap[mod] = cposmap
-            setattr(self, "_" + attr + "map", ModalityMapAxisArrays(self, axis=axis, store=posmap))  # type: ignore[arg-type]
+        self._obsmap = ViewModalityMapAxisArrays(self, axis=0, store={})  # type:ignore[arg-type]
+        self._varmap = ViewModalityMapAxisArrays(self, axis=1, store={})  # type:ignore[arg-type]
 
         self.file = mudata_ref.file
         self._axis = mudata_ref._axis
@@ -319,10 +350,7 @@ class MuData:
         self._oidx = obsidx
         self._vidx = varidx
 
-        if mudata_ref.is_view:
-            self._mudata_ref = mudata_ref._mudata_ref
-        else:
-            self._mudata_ref = mudata_ref
+        self._mudata_ref = mudata_ref
 
     def _init_as_actual(self, data: MuData) -> None:
         self._init_common()
@@ -786,7 +814,13 @@ class MuData:
                     mx = mx[index_order[:, None], index_order[None, :]]
 
                     if need_missing:
-                        fill_value = np.nan if issubclass(mx.dtype.type, np.floating) else -1
+                        fill_value: float | np.generic
+                        if issubclass(mx.dtype.type, np.floating):
+                            fill_value = np.nan
+                        elif mx.dtype.type is np.bool:
+                            fill_value = np.False_
+                        else:
+                            fill_value = -1
                         mx[update_mask, :] = fill_value
                         mx[:, update_mask] = fill_value
                     attrp[mx_key] = mx
