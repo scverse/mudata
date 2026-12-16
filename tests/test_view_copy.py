@@ -177,12 +177,14 @@ def test_varp_slicing(mdata_with_obsp: md.MuData):
     )
 
 
-def _test_view_after_setattr(mdata: md.MuData, mdata_ref: md.MuData, skip: Sequence[str] = ()):
+def _test_view_after_setattr(
+    mdata: md.MuData, mdata_ref: md.MuData, skip: Sequence[str] = (), expected_keys: set[str] | None = None
+):
     if isinstance(skip, str):
         skip = (skip,)
 
     assert not mdata.is_view
-    assert mdata.mod.keys() == mdata_ref.mod.keys()
+    assert mdata.mod.keys() == (mdata_ref.mod.keys() if expected_keys is None else expected_keys)
     for attr in ("obsm", "varm", "obsp", "varp", "obsmap", "varmap", "uns"):
         if attr not in skip:
             assert getattr(mdata, attr).keys() == getattr(mdata_ref, attr).keys()
@@ -244,3 +246,11 @@ def test_view_setattr(mdata_with_obsp: md.MuData):
         view = mdata_with_obsp[:42, :]
         delattr(view, attr)
         _test_view_after_setattr(view, mdata_with_obsp, attr)
+
+    view = mdata_with_obsp[:42, :]
+    del view.mod["mod1"]
+    _test_view_after_setattr(view, mdata_with_obsp, expected_keys={"mod2"})
+
+    view = mdata_with_obsp[:42, :]
+    view.mod["mod1"] = mdata_with_obsp["mod1"]
+    _test_view_after_setattr(view, mdata_with_obsp)

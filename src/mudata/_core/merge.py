@@ -155,7 +155,7 @@ def concat(
         if not all(isinstance(mdata[m], AnnData) for mdata in mdatas):
             raise ValueError("All common modality objects must be AnnData objects.")
         modalities[m] = ad_concat(
-            [mdata[m] for mdata in mdatas],
+            [mdata[m] for mdata in mdatas],  # type:ignore[misc]
             axis=axis,
             join=join,
             merge=merge,
