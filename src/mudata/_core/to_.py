@@ -19,7 +19,7 @@ def to_anndata(mdata: MuData, **kwargs) -> AnnData:
 
     Parameters
     ----------
-    data
+    mdata
         Object to convert to :class:`~anndata.AnnData`.
     **kwargs
         Additional arguments for :func:`anndata.concat`.
@@ -29,7 +29,9 @@ def to_anndata(mdata: MuData, **kwargs) -> AnnData:
     if any(not isinstance(v, AnnData) for v in mdata.mod.values()):
         raise ValueError("The MuData object must only contain AnnData objects.")
     # data.axis shows which axis is shared so we concatenate along the other axis
-    adata = anndata.concat(cast(Mapping[str, AnnData], mdata.mod), axis=cast(Literal[0, 1], 1 - mdata.axis), **kwargs)
+    adata = anndata.concat(
+        cast(Mapping[str, AnnData], mdata.mod), axis=cast(Literal[0, 1], 1 - mdata.axis), join="outer", **kwargs
+    )
     # Add columns from mdata.attr to individual modalities
     for attr in ["obs", "var"]:
         df = getattr(adata, attr)

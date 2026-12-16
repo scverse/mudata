@@ -72,27 +72,31 @@ def test_view_copy(mdata: md.MuData):
     assert_equal(mdata_view, mdata_copy, exact=True)
 
 
-def test_view_view(mdata: md.MuData):
-    view_n_obs = 5
-    mdata_view = mdata[list(range(view_n_obs)), :]
+def test_view_view(mdata: md.MuData, rng: np.random.Generator):
+    view_obs = rng.choice(mdata.n_obs, size=50, replace=False)
+    mdata_view = mdata[view_obs, :]
     assert mdata_view.is_view
-    assert mdata_view.n_obs == view_n_obs
+    assert mdata_view.n_obs == view_obs.size
 
     for modname, mod in mdata_view.mod.items():
         assert mdata_view.obsmap[modname].max() == mod.n_obs
         idx = mdata_view.obsmap[modname]
         assert np.all(mdata_view.obs_names[idx > 0] == mod.obs_names[idx[idx > 0] - 1])
 
-    view_view_n_obs = 2
-    mdata_view_view = mdata_view[list(range(view_view_n_obs)), :]
+    view_view_obs = rng.choice(mdata_view.n_obs, size=20, replace=False)
+    mdata_view_view = mdata_view[view_view_obs, :]
     assert mdata_view_view.is_view
-    assert mdata_view_view.n_obs == view_view_n_obs
+    assert mdata_view_view.n_obs == view_view_obs.size
 
     for modname, mod in mdata_view_view.mod.items():
-        ref_obsmap = mdata_view.obsmap[modname][:view_view_n_obs]
+        ref_obsmap = mdata_view.obsmap[modname][view_view_obs]
         ref_obsmap = ref_obsmap[ref_obsmap > 0] - 1
         assert (mod.obs_names == mdata_view[modname].obs_names[ref_obsmap]).all()
         assert (mod.var_names == mdata_view[modname].var_names).all()
+
+        obsmap = mdata_view_view.obsmap[modname]
+        mask = obsmap > 0
+        assert (mdata_view_view.obs_names[mask] == mod.obs_names[obsmap[mask] - 1]).all()
 
     # test reordering
     mdata_view_view = mdata_view[:, :]

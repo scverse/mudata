@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning][].
 
 ## [0.4.3] (Unreleased)
 
+### Changed
+
+- Subsetting a MuData object should be a bit faster.
+
 ### Fixed
 
 - Writing a MuData object to disk no longer creates an empty scalar on disk for a modality's `.X` attributes that are `None`.

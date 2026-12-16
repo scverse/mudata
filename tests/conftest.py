@@ -90,7 +90,7 @@ def mdata(rng: np.random.Generator, request: pytest.FixtureRequest) -> MuData:
         setattr(
             mod,
             f"{attr}_names",
-            [f"{attr}_{i}" for i in rng.choice(mod.shape[axis], size=mod.shape[axis], replace=False)],
+            [f"{attr}_{i}" for i in rng.choice(mod.shape[axis] + 50, size=mod.shape[axis], replace=False)],
         )
         setattr(mod, f"{oattr}_names", [f"{modname}_{oattr}_{i}" for i in range(mod.shape[1 - axis])])
     mod1.obs.index.name = "fizz"

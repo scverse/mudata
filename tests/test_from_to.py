@@ -11,7 +11,7 @@ def test_to_anndata_simple(mdata: MuData):
     assert isinstance(adata, AnnData)
     assert adata.shape == mdata.shape
     assert "arange" in adata.obs.columns
-    assert np.array_equal(adata.obs["arange"], np.arange(mdata.n_obs))
+    assert np.array_equal(adata.obs["arange"][mdata.obs_names], np.arange(mdata.n_obs))
 
 
 @pytest.mark.filterwarnings("ignore:Only some AnnData objects have `.raw` attribute")
