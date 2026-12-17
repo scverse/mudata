@@ -34,7 +34,7 @@ def mdata_augmented(mdata: md.MuData, rng: np.random.Generator):
 
     mdata.uns["test_ad"] = mdata["mod2"].copy()
     mdata["mod2"].uns["test_ad"] = mdata["mod1"].copy()
-    mdata["mod1"].layers["counts"] = rng.poisson(1, size=mdata["mod1"].shape)  # type: ignore[index]
+    mdata["mod1"].layers["counts"] = rng.poisson(1, size=mdata["mod1"].shape)  # ty: ignore[invalid-assignment]
     mdata["mod2"].varm["test"] = rng.normal(size=(mdata["mod2"].n_vars, 3))
     mdata["mod2"].obsp["test"] = rng.normal(size=(mdata["mod2"].n_obs, mdata["mod2"].n_obs))
 
@@ -68,14 +68,14 @@ def anndata_schema_registry():
 
 def test_anndata_accessors(mdata: md.MuData):
     assert ad.acc.A.obs["arange"] in mdata
-    assert (mdata[ad.acc.A.obs["arange"]] == mdata.obs["arange"]).all()  # type: ignore[union-attr]
+    assert (mdata[ad.acc.A.obs["arange"]] == mdata.obs["arange"]).all()  # ty: ignore[missing-union-attribute]
     assert mdata[ad.acc.A.obs] is mdata.obs
     with pytest.raises(KeyError, match="test"):
         mdata[ad.acc.A.var["test"]]
     with pytest.raises(KeyError, match="there is one in"):
         mdata[ad.acc.A.var["assert-bool"]]
     with pytest.raises(IndexError, match="not a path to an array"):
-        mdata[ad.acc.A.varm]  # type: ignore[call-overload]
+        mdata[ad.acc.A.varm]
 
 
 PATHS = [
@@ -102,7 +102,7 @@ PATHS = [
 
 if anndata_version >= Version("0.14dev0"):
     PATHS.extend(
-        [
+        [  # ty: ignore[invalid-argument-type]
             (A.uns["test_ad"], lambda md: md.uns["test_ad"]),
             (A.uns["test_ad"].AD, lambda md: md.uns["test_ad"]),
             (A.mod["mod2"].uns["test_ad"], lambda md: md.mod["mod2"].uns["test_ad"]),
@@ -163,7 +163,7 @@ def test_not_in(mdata: md.MuData, acc):
 def test_get(mdata_augmented: md.MuData, acc_expected: tuple[ad.acc.AdRef | ad.acc.RefAcc, Callable[[md.MuData], Any]]):
     acc, expected = acc_expected
 
-    val = mdata_augmented[acc]  # type: ignore[index]
+    val = mdata_augmented[acc]
     expected = expected(mdata_augmented)
     assert_equal(val, expected, exact=True)
 
@@ -234,7 +234,7 @@ def test_to_from_json(mudata_json_schema, anndata_schema_registry, acc):
         elif isinstance(acc, md.acc.AdRef):
             assert serialized[0] == "mod"
             assert serialized[1] == acc.acc.scope.mod
-            assert ad.acc.A.from_json(serialized[2]) == md.acc._anndata_014._split_mod(acc)[1]
+            assert ad.acc.A.from_json(serialized[2]) == md.acc._anndata_014._split_mod(acc)[1]  # ty: ignore[invalid-argument-type]
         elif isinstance(acc.scope, md.acc.ModItemAcc):
             assert serialized[0] == "mod"
             assert serialized[1] == (acc.mod if isinstance(acc, md.acc.ModAcc) else acc.scope.mod)
@@ -267,9 +267,9 @@ def test_to_from_json_mod(mudata_json_schema, anndata_schema_registry, acc):
     assert serialized[2] == A.to_json(acc)[2]
 
     if anndata_version >= Version("0.14dev0"):
-        assert A.from_json(serialized).acc.scope.mod == "foobar"
+        assert A.from_json(serialized).acc.scope.mod == "foobar"  # ty: ignore[missing-attribute, missing-union-attribute]
     else:
-        assert A.from_json(serialized).acc.mod == "foobar"
+        assert A.from_json(serialized).acc.mod == "foobar"  # ty: ignore[missing-attribute, missing-union-attribute]
 
 
 @pytest.mark.skipif(anndata_version < Version("0.14dev0"), reason="anndata too old")
@@ -299,10 +299,10 @@ def test_set(mdata_augmented: md.MuData, acc: ad.acc.AdRef | ad.acc.RefAcc, rng:
     value: np.ndarray | dict[str, np.ndarray] = rng.poisson(size=size)
 
     if isinstance(acc, ad.acc.MapAcc):
-        value = {"test": value}  # type: ignore[dict-item]
+        value = {"test": value}
 
     mdata_augmented[acc] = value
-    assert (mdata_augmented[acc] == value).all()  # type: ignore[index,union-attr]
+    assert (mdata_augmented[acc] == value).all()  # ty: ignore[missing-union-attribute]
 
 
 @pytest.mark.skipif(anndata_version < Version("0.14dev0"), reason="anndata too old")
@@ -349,6 +349,6 @@ def test_set_modmap_raises(mdata_augmented: md.MuData, acc: ad.acc.AdRef | ad.ac
 @pytest.mark.skipif(anndata_version < Version("0.14dev0"), reason="anndata too old")
 def test_set_unsupported(mdata: md.MuData):
     with pytest.raises(IndexError, match="Cannot index with"):
-        mdata[A.obsm] = 1  # type: ignore[index]
+        mdata[A.obsm] = 1  # ty: ignore[invalid-assignment]
     with pytest.raises(TypeError, match="Unknown index"):
-        mdata[1] = 1  # type: ignore[index]
+        mdata[1] = 1  # ty: ignore[invalid-assignment]

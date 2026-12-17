@@ -124,7 +124,7 @@ def try_convert_series_to_numpy_dtype(col: pd.Series) -> pd.Series:
         match col.dtype:
             case pd.BooleanDtype():
                 col = col.astype(bool)
-            case pd.core.arrays.integer.IntegerDtype(type=dtype) | pd.core.arrays.floating.FloatingDtype(type=dtype):  # type: ignore[attr-defined]
+            case pd.core.arrays.integer.IntegerDtype(type=dtype) | pd.core.arrays.floating.FloatingDtype(type=dtype):  # ty: ignore[possibly-missing-submodule]
                 col = col.astype(dtype)
             case pd.StringDtype() if pd.__version__ < "3":
                 col = col.astype(object)

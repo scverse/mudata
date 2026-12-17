@@ -3,6 +3,7 @@ from typing import Literal, cast
 
 import pytest
 import zarr
+import zarr.storage
 from anndata.tests.helpers import assert_equal
 from packaging.version import Version
 

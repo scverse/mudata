@@ -37,7 +37,7 @@ def read_func(file_format: Literal["hdf5", "zarr"]) -> Callable[[str | Path], Mu
     if file_format == "hdf5":
         return io.read_h5mu
     else:
-        return io.read_zarr  # type: ignore[return-value]
+        return io.read_zarr  # ty: ignore[invalid-explicit-return]
 
 
 @pytest.fixture

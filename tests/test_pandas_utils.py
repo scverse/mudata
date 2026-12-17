@@ -40,7 +40,7 @@ def test_try_convert_dataframe_to_numpy_dtypes():
     series = series.astype(pd.Int64Dtype())
     df["nullable"] = series.copy()
 
-    series.iloc[1] = pd.NA
+    series.iloc[1] = pd.NA  # ty: ignore[invalid-assignment]
     df["nullable_noconvert"] = series
 
     df = try_convert_dataframe_to_numpy_dtypes(df)

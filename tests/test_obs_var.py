@@ -13,12 +13,12 @@ import mudata as md
 def test_obs_global_columns(mdata: md.MuData, pull_on_update: bool, filepath_h5mu: str | Path):
     mdata.obs = mdata.obs.drop(columns=mdata.obs.columns)
     for m, mod in mdata.mod.items():
-        mod.obs = mod.obs.drop(columns=mod.obs.columns)  # type: ignore[union-attr]
+        mod.obs = mod.obs.drop(columns=mod.obs.columns)  # ty: ignore[missing-union-attribute]
         mod.obs["demo"] = m
     mdata.obs["demo"] = "global"
     if pull_on_update:
         with md.settings.override(pull_on_update=pull_on_update):
-            del mdata._obshash  # type: ignore[attr-defined]
+            del mdata._obshash  # ty: ignore[missing-attribute]
             mdata.update()
     if mdata.axis == 0 and pull_on_update:
         assert mdata.obs.columns.to_list() == ["demo"] + [f"{m}:demo" for m in mdata.mod.keys()]
@@ -45,9 +45,9 @@ def test_set_obs_names(mdata: md.MuData):  # https://github.com/scverse/mudata/i
 
 @pytest.mark.filterwarnings("ignore:.*obs_vector.*deprecated:FutureWarning")
 def test_obs_vector(mdata: md.MuData):
-    assert (mdata.obs["arange"] == mdata.obs_vector("arange")).all()
+    assert (mdata.obs["arange"] == mdata.obs_vector("arange")).all()  # ty: ignore[deprecated]
     with pytest.raises(KeyError, match="There is no key foo in MuData"):
-        mdata.obs_vector("foo")
+        mdata.obs_vector("foo")  # ty: ignore[deprecated]
 
 
 def test_obsmap_writeable(mdata: md.MuData):
@@ -59,12 +59,12 @@ def test_obsmap_writeable(mdata: md.MuData):
 def test_var_global_columns(mdata: md.MuData, pull_on_update, filepath_h5mu: str | Path):
     mdata.var = mdata.var.drop(columns=mdata.var.columns)
     for m, mod in mdata.mod.items():
-        mod.var = mod.var.drop(columns=mod.var.columns)  # type: ignore[union-attr]
+        mod.var = mod.var.drop(columns=mod.var.columns)  # ty: ignore[missing-union-attribute]
         mod.var["demo"] = m
     mdata.var["global"] = "global_var"
     if pull_on_update:
         with md.settings.override(pull_on_update=pull_on_update):
-            del mdata._varhash  # type: ignore[attr-defined]
+            del mdata._varhash  # ty: ignore[missing-attribute]
             mdata.update()
     if not pull_on_update:
         assert mdata.var.columns.to_list() == ["global"]
@@ -102,11 +102,11 @@ def test_set_var_names(mdata: md.MuData):  # https://github.com/scverse/mudata/i
 @pytest.mark.filterwarnings("ignore:.*var_vector.*deprecated:FutureWarning")
 def test_var_vector(rng: np.random.Generator, mdata: md.MuData):
     mdata.var["test"] = rng.uniform(size=mdata.n_vars)
-    assert (mdata.var["test"] == mdata.var_vector("test")).all()
+    assert (mdata.var["test"] == mdata.var_vector("test")).all()  # ty: ignore[deprecated]
     with pytest.raises(KeyError, match="There is no key foo in MuData"):
-        mdata.var_vector("foo")
+        mdata.var_vector("foo")  # ty: ignore[deprecated]
     with pytest.raises(KeyError, match="There is no key assert-boolean-1 in MuData .var but there is one in"):
-        mdata.var_vector("assert-boolean-1")
+        mdata.var_vector("assert-boolean-1")  # ty: ignore[deprecated]
 
 
 def test_varmap_writeable(mdata: md.MuData):
@@ -115,6 +115,7 @@ def test_varmap_writeable(mdata: md.MuData):
 
 @pytest.mark.parametrize("mdata", (0, 1), indirect=True)
 def test_names_make_unique(mdata: md.MuData):
+    assert mdata.axis in (0, 1)
     attr = "obs" if mdata.axis == 0 else "var"
     oattr = "var" if mdata.axis == 0 else "obs"
     namesattr = f"{oattr}_names"
@@ -152,6 +153,7 @@ def test_names_make_unique(mdata: md.MuData):
 
 @pytest.mark.parametrize("mdata", (0, 1), indirect=True)
 def test_names_make_unique_update_renamed(mdata: md.MuData):
+    assert mdata.axis in (0, 1)
     oattr = "var" if mdata.axis == 0 else "obs"
     namesattr = f"{oattr}_names"
     namesfun = getattr(mdata, f"{oattr}_names_make_unique")

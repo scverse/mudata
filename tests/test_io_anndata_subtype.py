@@ -14,6 +14,7 @@ import zarr
 from anndata.tests.helpers import assert_equal
 
 import mudata as md
+import mudata._core.io
 
 
 class AnnDataWithExtra(ad.AnnData):
@@ -26,15 +27,15 @@ class AnnDataWithExtra(ad.AnnData):
 def subtype_package(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     """A stand-in package providing an AnnData subclass and its ``io`` module, registered as a subtype in mudata."""
     package = types.ModuleType("anndata_extra_package")
-    package.AnnDataWithExtra = AnnDataWithExtra  # type: ignore[attr-defined]
-    package.io = types.ModuleType("anndata_extra_package.io")  # type: ignore[attr-defined]
+    package.AnnDataWithExtra = AnnDataWithExtra  # ty: ignore[missing-attribute]
+    package.io = types.ModuleType("anndata_extra_package.io")  # ty: ignore[missing-attribute]
 
     def write_extra(group, adata, *, dataset_kwargs):
         ad.io.write_elem(group, "extra", adata.extra, dataset_kwargs=dataset_kwargs)
 
     def read_extra(group, adata):
         new = AnnDataWithExtra(adata)
-        new.extra = ad.io.read_elem(group["extra"])
+        new.extra = ad.io.read_elem(group["extra"])  # ty: ignore[invalid-assignment]
         return new
 
     package.io.write_extra = write_extra
@@ -92,7 +93,7 @@ def test_h5mu_backed_anndata_subtype(mdata_subclass: md.MuData, filepath_h5mu: P
 @pytest.mark.filterwarnings("ignore:.+Use write_h5mu:FutureWarning")
 def test_write_read_h5ad_anndata_subtype(mdata: md.MuData, mdata_subclass: md.MuData, filepath_h5mu: Path):
     mdata.write(filepath_h5mu)
-    md.write_h5ad(filepath_h5mu, "mod1", mdata_subclass)
+    md.write_h5ad(filepath_h5mu, "mod1", mdata_subclass)  # ty: ignore[deprecated]
     adata_ = md.read_h5ad(filepath_h5mu, "mod1")
     assert type(adata_) is AnnDataWithExtra
     assert adata_.extra == "foo"

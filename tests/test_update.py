@@ -56,17 +56,15 @@ def modalities(
         mods[m] = AnnData(X=rng.normal(size=3000 * i1).reshape(-1, 10 * i1))
         mods[m].obs["mod"] = m
         mods[m].var["mod"] = m
-        mods[m].obs["min_count"] = mods[m].X.min(axis=1)  # type: ignore[union-attr, assignment]
+        mods[m].obs["min_count"] = mods[m].X.min(axis=1)
 
-    if n:
-        if n == "disjoint":
-            mod2_which_obs = rng.choice(mods["mod1"].obs_names, size=mods["mod1"].n_obs // 2, replace=False)
-            mod2_which_var = rng.choice(mods["mod1"].var_names, size=mods["mod1"].n_vars // 2, replace=False)
-            mods["mod1"] = mods["mod1"][mod2_which_obs, mod2_which_var].copy()
+    if n == "disjoint":
+        mod2_which_obs = rng.choice(mods["mod1"].obs_names, size=mods["mod1"].n_obs // 2, replace=False)
+        mod2_which_var = rng.choice(mods["mod1"].var_names, size=mods["mod1"].n_vars // 2, replace=False)
+        mods["mod1"] = mods["mod1"][mod2_which_obs, mod2_which_var].copy()
 
-    if across:
-        if across != "intersecting":
-            raise NotImplementedError("Tests for non-intersecting obs_names are not implemented")
+    if across != "intersecting":
+        raise NotImplementedError("Tests for non-intersecting obs_names are not implemented")
 
     if mod == "duplicated":
         obsnames2 = mods["mod2"].obs_names.to_numpy(copy=True)
@@ -75,17 +73,17 @@ def modalities(
         varnames3 = mods["mod3"].var_names.to_numpy(copy=True)
         obsnames2[0] = obsnames2[1] = obsnames3[1] = "testobs"
         varnames2[0] = varnames2[1] = varnames3[1] = "testvar"
-        mods["mod2"].obs_names = obsnames2  # type: ignore[assignment]
-        mods["mod3"].obs_names = obsnames3  # type: ignore[assignment]
-        mods["mod2"].var_names = varnames2  # type: ignore[assignment]
-        mods["mod3"].var_names = varnames3  # type: ignore[assignment]
+        mods["mod2"].obs_names = obsnames2
+        mods["mod3"].obs_names = obsnames3
+        mods["mod2"].var_names = varnames2
+        mods["mod3"].var_names = varnames3
     elif mod == "extreme_duplicated":  # integer overflow: https://github.com/scverse/mudata/issues/107
         obsnames2 = mods["mod2"].obs_names.to_numpy(copy=True)
         varnames2 = mods["mod2"].var_names.to_numpy(copy=True)
         obsnames2[:-1] = obsnames2[0] = "testobs"
         varnames2[:-1] = varnames2[0] = "testvar"
-        mods["mod2"].obs_names = obsnames2  # type: ignore[assignment]
-        mods["mod2"].var_names = varnames2  # type: ignore[assignment]
+        mods["mod2"].obs_names = obsnames2
+        mods["mod2"].var_names = varnames2
 
     return mods
 
@@ -165,7 +163,7 @@ def test_update_simple(mdata: MuData, axis: Axis):
         assert mdata.varmap[mod].dtype.kind == "u"
         assert mod in mdata
     with pytest.raises(TypeError):
-        1 in mdata  # type: ignore[operator] # noqa: B015
+        1 in mdata  # ty: ignore[unsupported-operator] # noqa: B015
 
     # names along non-axis are concatenated
     assert mdata.shape[1 - axis] == sum(mod.shape[1 - axis] for mod in mdata.mod.values())
@@ -214,8 +212,8 @@ def test_update_simple_empty_modalities(modalities: Mapping[str, AnnData], axis:
     old_varnames = mdata.var_names
 
     mdata.obs["test"] = True
-    del mdata._obshash  # type: ignore[attr-defined]
-    del mdata._varhash  # type: ignore[attr-defined]
+    del mdata._obshash  # ty: ignore[missing-attribute]
+    del mdata._varhash  # ty: ignore[missing-attribute]
     mdata.update()  # https://github.com/scverse/mudata/issues/145
 
     assert (old_obsnames == mdata.obs_names).all()
@@ -257,9 +255,9 @@ def test_update_add_modality(rng: np.random.Generator, modalities: Mapping[str, 
 
         test_obsm_values = get_attrm_values(mdata, "obs", "test", some_obs_names)
         if axis == 1:
-            assert np.isnan(mdata.obsm["test"]).sum() == modalities[modnames[i]].n_obs  # type: ignore[arg-type]
-            assert np.all(np.isnan(mdata.obsm["test"][-modalities[modnames[i]].n_obs :]))  # type: ignore[arg-type, index]
-            assert np.all(~np.isnan(mdata.obsm["test"][: -modalities[modnames[i]].n_obs]))  # type: ignore[arg-type, index]
+            assert np.isnan(mdata.obsm["test"]).sum() == modalities[modnames[i]].n_obs  # ty: ignore[no-matching-overload]
+            assert np.all(np.isnan(mdata.obsm["test"][-modalities[modnames[i]].n_obs :]))  # ty: ignore[no-matching-overload]
+            assert np.all(~np.isnan(mdata.obsm["test"][: -modalities[modnames[i]].n_obs]))  # ty: ignore[no-matching-overload]
             assert (test_obsm_values[~np.isnan(test_obsm_values)].reshape(-1) == true_obsm_values.reshape(-1)).all()
         else:
             assert (test_obsm_values == true_obsm_values).all()

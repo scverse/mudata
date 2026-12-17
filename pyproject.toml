@@ -70,7 +70,15 @@ doc = [
   "sphinx-autodoc-typehints",
   "sphinxcontrib-bibtex>=1",
 ]
-typecheck = [ "cupy-stubs", "mypy", "pandas-stubs", "scipy-stubs", "types-jsonschema" ]
+typecheck = [
+  "anndata @ git+https://github.com/scverse/anndata.git@main",
+  "cupy-stubs",
+  "mudata[io]",
+  "pandas-stubs",
+  "scipy-stubs",
+  "ty>=1.5",
+  "types-jsonschema",
+]
 
 [tool.hatch]
 version.source = "vcs"
@@ -88,7 +96,7 @@ envs.hatch-check-code.scripts.lint-fix = "prek run -a --no-group=format --no-gro
 envs.hatch-check-fmt.dependencies = [ "prek" ]
 envs.hatch-check-fmt.scripts.format-check = "echo 'try `hatch check fmt --fix`'; false"
 envs.hatch-check-fmt.scripts.format-fix = "prek run -a --group=format --no-group=typecheck"
-envs.hatch-check-types.scripts.check = [ "mypy" ]
+envs.hatch-check-types.scripts.check = [ "ty check {args}" ]
 envs.hatch-check-types.dependency-groups = [ "typecheck", "test" ]
 envs.hatch-test.matrix = [
   # Test the lowest and highest supported Python versions with normal deps
@@ -148,21 +156,10 @@ lint.per-file-ignores."docs/notebooks/*" = [ "D", "F403", "F405" ]
 lint.per-file-ignores."tests/*" = [ "D" ]
 lint.pydocstyle.convention = "numpy"
 
-[tool.mypy]
-files = [ "src", "tests" ]
-warn_redundant_casts = true
-
-# Dependencies without a py.typed marker whose source mypy can follow.
-[[tool.mypy.overrides]]
-module = [
-  "h5py.*",
-]
-follow_untyped_imports = true
-
-# Dependencies that ship no type information (absent or `Incomplete` annotations).
-[[tool.mypy.overrides]]
-module = [ "fsspec.*" ]
-ignore_missing_imports = true
+[tool.ty]
+src.include = [ "src", "tests" ]
+environment.python-version = "3.14"
+terminal.error-on-warning = true
 
 [tool.pytest]
 addopts = [
