@@ -5,6 +5,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 import zarr
+import zarr.storage
 from anndata import AnnData
 
 from mudata import MuData, write_h5mu, write_zarr

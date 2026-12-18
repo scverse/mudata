@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self, cast, overload
 import numpy as np
 import pandas as pd
 from anndata import AnnData
+from anndata import settings as ad_settings
 from anndata._core.aligned_mapping import AxisArrays, AxisArraysView, PairwiseArrays
 from anndata._core.index import _normalize_indices
 from anndata._core.views import DataFrameView, _resolve_idxs, view_update
@@ -115,7 +116,7 @@ class ViewModalityMapAxisArrays(ModalityMapAxisArrays):
     def __contains__(self, key: object) -> bool:
         return key in getattr(cast(MuData, self.parent)._mudata_ref, self.attrname)
 
-    def __getitem__(self, key: str, /):
+    def __getitem__(self, key: str) -> np.ndarray[tuple[int], np.dtype[np.unsignedinteger]]:
         try:
             return super().__getitem__(key)
         except KeyError:
@@ -190,11 +191,11 @@ class ModDictView(ModDict):
         super().__init__()
         self._parent = parent
 
-    def __missing__(self, key: str, /):
+    def __missing__(self, key: str) -> AnnData | MuData:
         mudata_ref = cast(MuData, self._parent._mudata_ref)
         cobsidx: slice | np.ndarray[tuple[int]]
         cvaridx: slice | np.ndarray[tuple[int]]
-        cobsidx, cvaridx = (mudata_ref.obsmap[key][self._parent._oidx], mudata_ref.varmap[key][self._parent._vidx])  # type:ignore[index]
+        cobsidx, cvaridx = (mudata_ref.obsmap[key][self._parent._oidx], mudata_ref.varmap[key][self._parent._vidx])  # ty: ignore[invalid-argument-type]
         cobsidx, cvaridx = cobsidx[cobsidx > 0] - 1, cvaridx[cvaridx > 0] - 1
         mod = mudata_ref.mod[key]
         if len(cobsidx) > 0 and len(cvaridx) > 0:
@@ -207,23 +208,23 @@ class ModDictView(ModDict):
         return mod
 
     def keys(self) -> KeysView:
-        return self._parent._mudata_ref.mod.keys()  # type:ignore[union-attr] # parent is view
+        return self._parent._mudata_ref.mod.keys()  # ty: ignore[missing-union-attribute] # parent is view
 
     def __iter__(self) -> Iterator[str]:
         yield from self.keys()
 
     def __len__(self) -> int:
-        return len(self._parent._mudata_ref.mod)  # type:ignore[union-attr] # parent is view
+        return len(self._parent._mudata_ref.mod)  # ty: ignore[missing-union-attribute] # parent is view
 
     def __contains__(self, key: object) -> bool:
-        return key in self._parent._mudata_ref.mod  # type:ignore[union-attr] # parent is view
+        return key in self._parent._mudata_ref.mod  # ty: ignore[missing-union-attribute] # parent is view
 
     def __setitem__(self, key: str, item: AnnData | MuData) -> None:
-        with view_update(self._parent, "mod", ()) as mods:  # type:ignore[arg-type]
+        with view_update(self._parent, "mod", ()) as mods:  # ty: ignore[invalid-argument-type]
             mods[key] = item
 
     def __delitem__(self, key: str) -> None:
-        with view_update(self._parent, "mod", ()) as mods:  # type:ignore[arg-type]
+        with view_update(self._parent, "mod", ()) as mods:  # ty: ignore[invalid-argument-type]
             del mods[key]
 
 
@@ -322,13 +323,13 @@ class MuData:
         self._obs = pd.DataFrame(obs)
         self._var = pd.DataFrame(var)
 
-        self._obsm = AxisArrays(self, axis=0, store=convert_to_dict(obsm))  # type: ignore[arg-type]
-        self._obsp = PairwiseArrays(self, axis=0, store=convert_to_dict(obsp))  # type: ignore[arg-type]
-        self._obsmap = ModalityMapAxisArrays(self, axis=0, store=convert_to_dict(obsmap))  # type: ignore[arg-type]
+        self._obsm = AxisArrays(self, axis=0, store=convert_to_dict(obsm))  # ty: ignore[invalid-argument-type]
+        self._obsp = PairwiseArrays(self, axis=0, store=convert_to_dict(obsp))  # ty: ignore[invalid-argument-type]
+        self._obsmap = ModalityMapAxisArrays(self, axis=0, store=convert_to_dict(obsmap))  # ty: ignore[invalid-argument-type]
 
-        self._varm = AxisArrays(self, axis=1, store=convert_to_dict(varm))  # type: ignore[arg-type]
-        self._varp = PairwiseArrays(self, axis=1, store=convert_to_dict(varp))  # type: ignore[arg-type]
-        self._varmap = ModalityMapAxisArrays(self, axis=1, store=convert_to_dict(varmap))  # type: ignore[arg-type]
+        self._varm = AxisArrays(self, axis=1, store=convert_to_dict(varm))  # ty: ignore[invalid-argument-type]
+        self._varp = PairwiseArrays(self, axis=1, store=convert_to_dict(varp))  # ty: ignore[invalid-argument-type]
+        self._varmap = ModalityMapAxisArrays(self, axis=1, store=convert_to_dict(varmap))  # ty: ignore[invalid-argument-type]
 
         self._uns: MutableMapping = convert_to_dict(uns)
 
@@ -351,39 +352,45 @@ class MuData:
         # to handle single-element subsets, otherwise when subsetting a Dataframe
         # we get a Series
         if isinstance(obsidx, Integral):
-            if not -mudata_ref.n_obs <= obsidx < mudata_ref.n_obs:
+            if not -mudata_ref.n_obs <= obsidx < mudata_ref.n_obs:  # ty: ignore[unsupported-operator]
                 raise IndexError(f"Observation index `{obsidx}` is out of range.")
-            obsidx += mudata_ref.n_obs * (obsidx < 0)
-            obsidx = slice(obsidx, obsidx + 1)
+            obsidx += mudata_ref.n_obs * (obsidx < 0)  # ty: ignore[unsupported-operator]
+            obsidx = slice(obsidx, obsidx + 1)  # ty: ignore[unsupported-operator]
         if isinstance(varidx, Integral):
-            if not -mudata_ref.n_vars <= varidx < mudata_ref.n_vars:
+            if not -mudata_ref.n_vars <= varidx < mudata_ref.n_vars:  # ty: ignore[unsupported-operator]
                 raise IndexError(f"Variable index `{obsidx}` is out of range.")
-            varidx += mudata_ref.n_vars * (varidx < 0)
-            varidx = slice(varidx, varidx + 1)
+            varidx += mudata_ref.n_vars * (varidx < 0)  # ty: ignore[unsupported-operator]
+            varidx = slice(varidx, varidx + 1)  # ty: ignore[unsupported-operator]
 
         if mudata_ref.is_view:
-            obsidx, varidx = _resolve_idxs(  # type:ignore[assignment]
-                (mudata_ref._oidx, mudata_ref._vidx),  # type:ignore[has-type]
-                (obsidx, varidx),  # type:ignore[arg-type]
-                mudata_ref._mudata_ref,  # type:ignore[arg-type]
+            obsidx, varidx = _resolve_idxs(
+                (mudata_ref._oidx, mudata_ref._vidx),  # ty: ignore[invalid-argument-type]
+                (obsidx, varidx),  # ty: ignore[invalid-argument-type]
+                mudata_ref._mudata_ref,  # ty: ignore[invalid-argument-type]
             )
-            mudata_ref = mudata_ref._mudata_ref  # type:ignore[assignment]
+            mudata_ref = mudata_ref._mudata_ref  # ty: ignore[invalid-assignment]
 
         self._mod = ModDictView(self)
+        uns = copy(mudata_ref.uns)
 
-        self._obs = DataFrameView(mudata_ref.obs.iloc[obsidx, :], view_args=(self, "obs"))  # type: ignore[arg-type, index]
-        self._obsm = mudata_ref.obsm._view(self, (obsidx,))  # type: ignore[attr-defined]
-        self._obsp = mudata_ref.obsp._view(self, (obsidx, obsidx))  # type: ignore[attr-defined]
-        self._var = DataFrameView(mudata_ref.var.iloc[varidx, :], view_args=(self, "var"))  # type: ignore[arg-type, index]
-        self._varm = mudata_ref.varm._view(self, (varidx,))  # type: ignore[attr-defined]
-        self._varp = mudata_ref.varp._view(self, (varidx, varidx))  # type: ignore[attr-defined]
+        obs_sub = mudata_ref.obs.iloc[obsidx, :]  # ty: ignore[invalid-argument-type]
+        var_sub = mudata_ref.var.iloc[varidx, :]  # ty: ignore[invalid-argument-type]
+        if ad_settings.remove_unused_categories:
+            AnnData._remove_unused_categories(mudata_ref.obs, obs_sub, uns)
+            AnnData._remove_unused_categories(mudata_ref.var, var_sub, uns)
+        self._obs = DataFrameView(obs_sub, view_args=(self, "obs"))  # ty: ignore[no-matching-overload]
+        self._obsm = mudata_ref.obsm._view(self, (obsidx,))  # ty: ignore[missing-attribute]
+        self._obsp = mudata_ref.obsp._view(self, (obsidx, obsidx))  # ty: ignore[missing-attribute]
+        self._var = DataFrameView(var_sub, view_args=(self, "var"))  # ty: ignore[no-matching-overload]
+        self._varm = mudata_ref.varm._view(self, (varidx,))  # ty: ignore[missing-attribute]
+        self._varp = mudata_ref.varp._view(self, (varidx, varidx))  # ty: ignore[missing-attribute]
 
-        self._obsmap = ViewModalityMapAxisArrays(self, axis=0, store={})  # type:ignore[arg-type]
-        self._varmap = ViewModalityMapAxisArrays(self, axis=1, store={})  # type:ignore[arg-type]
+        self._obsmap = ViewModalityMapAxisArrays(self, axis=0, store={})  # ty: ignore[invalid-argument-type]
+        self._varmap = ViewModalityMapAxisArrays(self, axis=1, store={})  # ty: ignore[invalid-argument-type]
 
         self.file = mudata_ref.file
         self._axis = mudata_ref._axis
-        self._uns = copy(mudata_ref._uns)
+        self._uns = uns
         self._oidx = obsidx
         self._vidx = varidx
 
@@ -394,12 +401,12 @@ class MuData:
         self._mod = cast(ModDict, data.mod)
         self._obs = data.obs
         self._var = data.var
-        self._obsm = AxisArrays(self, axis=0, store=convert_to_dict(data.obsm))  # type: ignore[arg-type]
-        self._obsp = PairwiseArrays(self, axis=0, store=convert_to_dict(data.obsp))  # type: ignore[arg-type]
-        self._obsmap = ModalityMapAxisArrays(self, axis=0, store=convert_to_dict(data.obsmap))  # type: ignore[arg-type]
-        self._varm = AxisArrays(self, axis=1, store=convert_to_dict(data.varm))  # type: ignore[arg-type]
-        self._varp = PairwiseArrays(self, axis=1, store=convert_to_dict(data.varp))  # type: ignore[arg-type]
-        self._varmap = ModalityMapAxisArrays(self, axis=1, store=convert_to_dict(data.varmap))  # type: ignore[arg-type]
+        self._obsm = AxisArrays(self, axis=0, store=convert_to_dict(data.obsm))  # ty: ignore[invalid-argument-type]
+        self._obsp = PairwiseArrays(self, axis=0, store=convert_to_dict(data.obsp))  # ty: ignore[invalid-argument-type]
+        self._obsmap = ModalityMapAxisArrays(self, axis=0, store=convert_to_dict(data.obsmap))  # ty: ignore[invalid-argument-type]
+        self._varm = AxisArrays(self, axis=1, store=convert_to_dict(data.varm))  # ty: ignore[invalid-argument-type]
+        self._varp = PairwiseArrays(self, axis=1, store=convert_to_dict(data.varp))  # ty: ignore[invalid-argument-type]
+        self._varmap = ModalityMapAxisArrays(self, axis=1, store=convert_to_dict(data.varmap))  # ty: ignore[invalid-argument-type]
         self._uns = data._uns
         self._axis = data._axis
 
@@ -484,15 +491,15 @@ class MuData:
                 mod[k] = v.copy()
             return type(self)(
                 data=mod,
-                obs=self.obs.copy(),  # type: ignore[attr-defined]
-                var=self.var.copy(),  # type: ignore[attr-defined]
+                obs=self.obs.copy(),
+                var=self.var.copy(),
                 uns=deepcopy(self.uns),  # this should always be an empty dict
-                obsm=self.obsm.copy(),  # type: ignore[attr-defined]
-                varm=self.varm.copy(),  # type: ignore[attr-defined]
-                obsp=self.obsp.copy(),  # type: ignore[attr-defined]
-                varp=self.varp.copy(),  # type: ignore[attr-defined]
-                obsmap=self.obsmap.copy(),  # type: ignore[attr-defined]
-                varmap=self.varmap.copy(),  # type: ignore[attr-defined]
+                obsm=self.obsm.copy(),  # ty: ignore[missing-attribute]
+                varm=self.varm.copy(),  # ty: ignore[missing-attribute]
+                obsp=self.obsp.copy(),  # ty: ignore[missing-attribute]
+                varp=self.varp.copy(),  # ty: ignore[missing-attribute]
+                obsmap=self.obsmap.copy(),  # ty: ignore[missing-attribute]
+                varmap=self.varmap.copy(),  # ty: ignore[missing-attribute]
                 axis=self.axis,
             )
         else:
@@ -514,7 +521,7 @@ class MuData:
             If `None`, modifies :attr:`var` and :attr:`obs` attributes of the :class:`MuData` object as well as
             each modality. Otherwise, modifies the dataframe in-place and returns it.
         """
-        AnnData.strings_to_categoricals(self, df)  # type: ignore[arg-type]
+        AnnData.strings_to_categoricals(self, df)  # ty: ignore[invalid-argument-type]
 
         # Call the same method on each modality
         if df is None:
@@ -537,7 +544,7 @@ class MuData:
     @overload
     def __getitem__(self, index: AdRef) -> Array: ...
     @overload
-    def __getitem__(self, index: str) -> AnnData | MuData: ...  # type: ignore[overload-overlap]
+    def __getitem__(self, index: str) -> AnnData | MuData: ...
     @overload
     def __getitem__(self, index: AdAcc) -> AnnData | MuData: ...
     @overload
@@ -567,7 +574,7 @@ class MuData:
             elif isinstance(index, ModAcc):
                 return self.mod[index.mod]
             elif isinstance(index, RefAcc | AdAcc | MapAcc):
-                return AnnData.__getitem__(self, index)  # type: ignore[call-overload]
+                return AnnData.__getitem__(self, index)  # ty: ignore[no-matching-overload]
         return MuData(self, as_view=True, index=cast(Index, index))
 
     def __contains__(self, key: str | AdRef | RefAcc | MapAcc | ModAcc | MultiModAcc) -> bool:
@@ -579,7 +586,7 @@ class MuData:
             from ..acc import ModAcc, MultiModAcc
 
             if AD_VERSION < Version("0.14dev0"):
-                from ..acc._anndata_013 import _ModalityMapAcc, _ModalityMixin  # type:ignore[attr-defined]
+                from ..acc._anndata_013 import _ModalityMapAcc, _ModalityMixin
 
                 if isinstance(key, ModAcc | _ModalityMapAcc):
                     return key.isin(self)
@@ -591,7 +598,7 @@ class MuData:
             elif isinstance(key, MultiModAcc):
                 return bool(self.mod)
             elif isinstance(key, AdAcc | AdRef | RefAcc | MapAcc):
-                return AnnData.__contains__(self, key)  # type: ignore[operator]
+                return AnnData.__contains__(self, key)  # ty: ignore[invalid-argument-type]
 
         raise TypeError(f"Unexpected key {key!r}.")
 
@@ -612,7 +619,7 @@ class MuData:
                     raise TypeError(f"Cannot set a modality to an object of type {type(value)}.")
                 index.set(self, value)
             elif isinstance(index, AdRef | RefAcc | AdAcc | MapAcc):
-                AnnData.__setitem__(self, index, value)  # type: ignore[index]
+                AnnData.__setitem__(self, index, value)  # ty: ignore[invalid-argument-type]
             else:
                 raise TypeError(f"Unknown index {index!r}.")
 
@@ -869,14 +876,13 @@ class MuData:
                 )
 
         # Write _attrhash
-        if attr_changed:
-            if not hasattr(self, _attrhash):
-                setattr(self, _attrhash, {})
-            for modname, mod in self._mod.items():
-                getattr(self, _attrhash)[modname] = (
-                    sha1(np.ascontiguousarray(getattr(mod, attr).index.values)).hexdigest(),
-                    sha1(np.ascontiguousarray(getattr(mod, attr).columns.values)).hexdigest(),
-                )
+        if not hasattr(self, _attrhash):
+            setattr(self, _attrhash, {})
+        for modname, mod in self._mod.items():
+            getattr(self, _attrhash)[modname] = (
+                sha1(np.ascontiguousarray(getattr(mod, attr).index.values)).hexdigest(),
+                sha1(np.ascontiguousarray(getattr(mod, attr).columns.values)).hexdigest(),
+            )
 
         if settings.pull_on_update:
             self._pull_attr(attr, **kwargs)
@@ -908,7 +914,7 @@ class MuData:
                 self.file._to_memory_mode()
             elif self.filename != filename:
                 self.write()
-                self.filename.rename(filename)  # type: ignore[union-attr]
+                self.filename.rename(filename)  # ty: ignore[missing-union-attribute]
                 self.file.open(filename, "r+")
         elif filename is not None:
             self.write(filename)
@@ -916,7 +922,7 @@ class MuData:
             for modname, mod in self._mod.items():
                 mod.X = None
                 if not isinstance(mod.file, AnnDataFileManager):
-                    mod.file = AnnDataFileManager(mod, modname, self.file)  # type:ignore[arg-type]
+                    mod.file = AnnDataFileManager(mod, modname, self.file)  # ty: ignore[invalid-assignment,invalid-argument-type]
 
     @property
     def obs(self) -> pd.DataFrame:
@@ -1031,8 +1037,8 @@ class MuData:
                 )
         else:
             names = pd.Index(names)
-            if not isinstance(names.name, str | type(None)):  # type: ignore[attr-defined]
-                names.name = None  # type: ignore[attr-defined]
+            if not isinstance(names.name, str | type(None)):
+                names.name = None
 
         if axis != self.axis and self.axis != -1:
             mod_shape_sum = np.sum([a.shape[axis] for a in self._mod.values()])
@@ -1147,7 +1153,7 @@ class MuData:
 
     @obsm.setter
     def obsm(self, value: Mapping[str, AlignedAny]) -> None:
-        obsm = AxisArrays(self, axis=0, store=convert_to_dict(value))  # type: ignore[arg-type]
+        obsm = AxisArrays(self, axis=0, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
             self._init_as_actual(self.copy())
         self._obsm = obsm
@@ -1167,7 +1173,7 @@ class MuData:
 
     @obsp.setter
     def obsp(self, value: Mapping[str, AlignedArray]) -> None:
-        obsp = PairwiseArrays(self, axis=0, store=convert_to_dict(value))  # type: ignore[arg-type]
+        obsp = PairwiseArrays(self, axis=0, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
             self._init_as_actual(self.copy())
         self._obsp = obsp
@@ -1197,7 +1203,7 @@ class MuData:
 
     @varm.setter
     def varm(self, value: Mapping[str, AlignedAny]) -> None:
-        varm = AxisArrays(self, axis=1, store=convert_to_dict(value))  # type: ignore[arg-type]
+        varm = AxisArrays(self, axis=1, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
             self._init_as_actual(self.copy())
         self._varm = varm
@@ -1217,7 +1223,7 @@ class MuData:
 
     @varp.setter
     def varp(self, value: Mapping[str, AlignedArray]) -> None:
-        varp = PairwiseArrays(self, axis=0, store=convert_to_dict(value))  # type: ignore[arg-type]
+        varp = PairwiseArrays(self, axis=0, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
             self._init_as_actual(self.copy())
         self._varp = varp
@@ -1243,7 +1249,7 @@ class MuData:
         """Unstructured annotation (ordered dictionary)."""
         uns = self._uns
         if self.is_view:
-            uns = DictView(uns, view_args=(self, "_uns"))  # type: ignore[arg-type]
+            uns = DictView(uns, view_args=(self, "_uns"))  # ty: ignore[invalid-argument-type]
         return uns
 
     @uns.setter

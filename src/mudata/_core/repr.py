@@ -60,7 +60,7 @@ def format_values(x: Any) -> str:
                 return repr(type(x))
             if x.dtype == object:
                 try:
-                    testval = next(filter(lambda y: not np.isnan(y) if isinstance(y, Number) else y is not None, x))  # type: ignore[arg-type, call-overload] # https://github.com/python/mypy/issues/12996
+                    testval = next(filter(lambda y: not np.isnan(y) if isinstance(y, Number) else y is not None, x))
                 except StopIteration:
                     pass
         if testval is None:

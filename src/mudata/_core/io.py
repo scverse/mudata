@@ -9,7 +9,7 @@ from contextlib import ExitStack
 from io import IOBase
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, BinaryIO, Literal, NamedTuple, cast
 from warnings import catch_warnings, filterwarnings, warn
 
 import anndata as ad
@@ -29,6 +29,7 @@ from .mudata import MuData
 
 if TYPE_CHECKING:
     from os import PathLike
+    from typing import TypeIs
 
     import fsspec
     import zarr
@@ -63,8 +64,7 @@ def _write_use(
     from anndata.io import update
 
     from .. import __mudataversion__
-    from ..acc import ModAcc, ModItemAcc, ModMapAcc, MultiModAcc
-    from ..acc._anndata_014 import _split_mod
+    from ..acc._anndata_014 import ModAcc, ModItemAcc, ModMapAcc, MultiModAcc, _split_mod
 
     if f.attrs.get("encoding-type") != "mudata" and f.attrs.get("encoding-version") != __mudataversion__:
         raise ValueError("Cannot write a subelement of a MuData object to a store that is not a MuData store.")
@@ -73,7 +73,7 @@ def _write_use(
         raise ValueError(f"Cannot write {use}: axis in the store does not match the MuData object.")
     for dim in ("obs", "var"):
         group = f[dim]
-        on_disk = read_elem(group[cast(str, group.attrs["_index"])])  # type: ignore[arg-type, index]
+        on_disk = read_elem(group[cast(str, group.attrs["_index"])])  # ty: ignore[invalid-argument-type]
         if not pd.Index(cast(np.ndarray, on_disk)).equals(getattr(mdata, f"{dim}_names")):
             raise ValueError(f"Cannot write {use}: {dim}_names in the store do not match the MuData object.")
 
@@ -124,7 +124,6 @@ def _write_use(
             RuntimeWarning,
             stacklevel=2,
         )
-
     for acc in global_accessors:
         match acc:
             case MultiModAcc():
@@ -150,7 +149,7 @@ def _write_use(
                     order.insert(insertpos, mod)
                     disk_mods.attrs["mod-order"] = order
             case ModMapAcc(dim=dim):
-                write_elem(f, f"{dim}map", dict(acc.get(mdata)), dataset_kwargs=dataset_kwargs)  # type: ignore[arg-type]
+                write_elem(f, f"{dim}map", dict(acc.get(mdata)), dataset_kwargs=dataset_kwargs)
 
     if len(global_anndata_accessors) > 0:
         update(
@@ -158,10 +157,10 @@ def _write_use(
         )
 
     for mod, cacc in modality_part_accessors.items():
-        update(disk_mods[mod], mdata.mod[mod], cacc, dataset_kwargs=dataset_kwargs, validate_toplevel=False)  # type: ignore[arg-type]
+        update(disk_mods[mod], mdata.mod[mod], cacc, dataset_kwargs=dataset_kwargs, validate_toplevel=False)  # ty: ignore[invalid-argument-type]
 
 
-def _is_openfile(obj) -> bool:
+def _is_openfile(obj) -> TypeIs[fsspec.core.OpenFile]:
     return obj.__class__.__name__ == "OpenFile" and obj.__class__.__module__.startswith("fsspec.")
 
 
@@ -203,7 +202,7 @@ def _write_mod_extras(group: h5py.Group | zarr.Group, adata: AnnData, kwargs) ->
             continue
         write = _resolve(subtype.write)
         if write is not None:
-            write(group, adata, dataset_kwargs=kwargs)  # type: ignore[call-arg]
+            write(group, adata, dataset_kwargs=kwargs)
             group.attrs[_SUBTYPE_ATTR] = name
             return
 
@@ -447,7 +446,7 @@ def write_h5ad(filename: str | PathLike, mod: str, data: MuData | AnnData) -> No
     """
     if isinstance(data, AnnData):
         adata = data
-    elif not isinstance(data, MuData) or not isinstance(adata := data.mod[mod], AnnData):  # type: ignore[assignment]
+    elif not isinstance(data, MuData) or not isinstance(adata := data.mod[mod], AnnData):
         raise TypeError(f"Expected AnnData or MuData object with {mod} modality of type AnnData")
 
     with h5py.File(filename, "r+") as f:
@@ -458,11 +457,11 @@ def write_h5ad(filename: str | PathLike, mod: str, data: MuData | AnnData) -> No
             f["mod"],
             mod,
             adata,
-            write_data=not (adata.isbacked and Path(adata.filename) == Path(filename)),  # type: ignore[arg-type]
+            write_data=not (adata.isbacked and Path(adata.filename) == Path(filename)),  # ty: ignore[invalid-argument-type]
         )
 
 
-write_anndata = write_h5ad
+write_anndata = write_h5ad  # ty: ignore[deprecated]
 
 
 @deprecated(Deprecation("0.4.2", "Use write_h5mu() with the 'use' argument instead."))
@@ -503,7 +502,7 @@ def write(filename: str | PathLike, data: MuData | AnnData) -> None:
         case (True, False):
             raise ValueError("Only MuData object can be saved as .h5mu file")
         case (True, True):
-            write_h5mu(filename, data)  # type: ignore[arg-type]
+            write_h5mu(filename, data)  # ty: ignore[invalid-argument-type]
         case (False, False):
             if not isinstance(data, AnnData):
                 raise ValueError("Only MuData and AnnData objects are accepted")
@@ -519,9 +518,9 @@ def write(filename: str | PathLike, data: MuData | AnnData) -> None:
             filename, maybe_mod, _, modname = match.groups()
 
             if modname is None:
-                return write_h5ad(filename, maybe_mod, data)
+                return write_h5ad(filename, maybe_mod, data)  # ty: ignore[deprecated]
             elif maybe_mod == "mod":
-                return write_h5ad(filename, modname, data)
+                return write_h5ad(filename, modname, data)  # ty: ignore[deprecated]
             else:
                 raise ValueError("Modality names cannot contain slashes.")
 
@@ -557,13 +556,13 @@ def read_h5mu(
         mode = "r"
     else:
         mode = backed
-    manager = MuDataFileManager(filename, mode) if backed else MuDataFileManager()  # type: ignore[arg-type]
+    manager = MuDataFileManager(filename, mode) if backed else MuDataFileManager()  # ty: ignore[invalid-argument-type]
 
     with ExitStack() as stack:
         if _is_openfile(filename):
-            filename = stack.enter_context(filename)  # type: ignore[arg-type]
+            filename: BinaryIO = stack.enter_context(filename)
         elif not isinstance(filename, IOBase):
-            filename = stack.enter_context(open(filename, "b" + mode))
+            filename: BinaryIO = stack.enter_context(open(filename, "b" + mode))
 
         ish5mu = filename.read(6) == b"MuData"
 
@@ -703,14 +702,14 @@ def read_h5ad(
     if mod is None:
         with ExitStack() as stack:
             if _is_openfile(filename):
-                filename = stack.enter_context(filename)  # type: ignore[arg-type]
-            return ad.read_h5ad(filename, backed=backed)  # type: ignore[arg-type]
+                filename = stack.enter_context(filename)
+            return ad.read_h5ad(filename, backed=backed)  # ty: ignore[invalid-argument-type]
 
     hdf5_mode = "r" if isinstance(backed, bool) else backed
     manager = None
     if backed:
         backed = True
-        manager = MuDataFileManager(filename, hdf5_mode)  # type: ignore[arg-type]
+        manager = MuDataFileManager(filename, hdf5_mode)  # ty: ignore[invalid-argument-type]
 
     with h5py.File(filename, hdf5_mode) as f_root:
         f = f_root["mod"][mod]
@@ -754,7 +753,7 @@ def read(filename: str | PathLike | IOBase | fsspec.core.OpenFile, **kwargs) -> 
             "Use format-specific functions (read_h5mu, read_zarr) to read from opened files or provide an fsspec.core.OpenFile instance."
         )
     elif _is_openfile(filename):
-        fname = filename.path  # type: ignore[union-attr]
+        fname = filename.path
     else:
         fname = str(filename)
 

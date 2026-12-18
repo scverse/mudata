@@ -13,9 +13,9 @@ from ._core.io import (
     read_h5ad,
     read_h5mu,
     read_zarr,
-    write,
-    write_anndata,
-    write_h5ad,
+    write,  # ty: ignore[deprecated]
+    write_anndata,  # ty: ignore[deprecated]
+    write_h5ad,  # ty: ignore[deprecated]
     write_h5mu,
     write_zarr,
 )

@@ -66,7 +66,7 @@ def mdata(
         mods[m].obs[f"assert-boolean-{m}"] = False
         mods[m].var["assert-bool"] = True
         mods[m].var[f"assert-boolean-{m}"] = False
-        mods[m].obs["min_count"] = mods[m].X.min(axis=1)  # type: ignore[union-attr, assignment]
+        mods[m].obs["min_count"] = mods[m].X.min(axis=1)
 
         if unique:
             setattr(mods[m], f"{attr}_names", [f"{m}_{attr}{j}" for j in range(mods[m].shape[axis])])
@@ -96,13 +96,12 @@ def mdata(
                 df["dtype-bool-unique"] = rng.choice(1, mods[m].shape[axis_]).astype(bool)
                 df["dtype-string-unique"] = rng.choice(["a", "b", "c"], size=mods[m].shape[axis_])
 
-    if n:
-        if n == "disjoint":
-            mod2_which = rng.choice(
-                getattr(mods["mod2"], f"{attr}_names"), size=mods["mod2"].shape[axis] // 2, replace=False
-            )
-            idx = (mod2_which, slice(None)) if axis == 0 else (slice(None), mod2_which)
-            mods["mod2"] = mods["mod2"][idx].copy()
+    if n == "disjoint":
+        mod2_which = rng.choice(
+            getattr(mods["mod2"], f"{attr}_names"), size=mods["mod2"].shape[axis] // 2, replace=False
+        )
+        idx = (mod2_which, slice(None)) if axis == 0 else (slice(None), mod2_which)
+        mods["mod2"] = mods["mod2"][idx].copy()
 
     with pytest.warns(UserWarning, match=r"(obs|var)_names are not unique"):
         return MuData(mods, axis=axis)
@@ -226,6 +225,7 @@ def test_pull_oattr_onlydrop(mdata: MuData, oattr: AxisAttr, pull_func_oattr: Ca
 
 @pytest.mark.parametrize("drop", (True, False))
 def test_pull_oattr_common(mdata: MuData, oattr: AxisAttr, pull_func_oattr: Callable[..., pd.DataFrame], drop: bool):
+    assert mdata.axis in (0, 1)
     df = pull_func_oattr(columns=["common_col"], drop=drop)
     assert "common_col" in df.columns
     assert (~pd.isnull(df.common_col)).sum() == mdata.shape[1 - mdata.axis]
@@ -239,6 +239,7 @@ def test_pull_oattr_common(mdata: MuData, oattr: AxisAttr, pull_func_oattr: Call
 def test_pull_oattr_common_mods(
     mdata: MuData, oattr: AxisAttr, pull_func_oattr: Callable[..., pd.DataFrame], drop: bool
 ):
+    assert mdata.axis in (0, 1)
     df = pull_func_oattr(columns=["common_col"], mods="mod2", drop=drop)
     assert "mod2:common_col" in df.columns
     assert (~pd.isnull(df["mod2:common_col"])).sum() == mdata["mod2"].shape[1 - mdata.axis]

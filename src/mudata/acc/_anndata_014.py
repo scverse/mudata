@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field, replace
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Never
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Never, overload
 
 from anndata import AnnData
-from anndata.acc import NO_IDX, AdAcc, AdRef, Axes, DFAcc, MapAcc, RefAcc, ScopeAcc
+from anndata.acc import NO_IDX, AccJson, AdAcc, AdRef, Axes, DFAcc, MapAcc, RefAcc, ScopeAcc
 from anndata.typing import InMemoryArray
 
 from .. import MuData
@@ -27,7 +27,7 @@ class ModAcc[R: AdRef](AdAcc[R]):
         """Modality this accessor refers to."""
         return self.scope.mod
 
-    def isin(self, mdata: MuData) -> bool:  # type: ignore[override]
+    def isin(self, mdata: MuData) -> bool:  # ty: ignore[incompatible-method-override]
         """Check if the referenced modality is in the :class:`~mudata.MuData` object."""
         return self.scope.isin(mdata)
 
@@ -42,13 +42,13 @@ class ModAcc[R: AdRef](AdAcc[R]):
     def __repr__(self) -> str:
         return repr(self.scope)
 
-    def to_json(self, ref: R | RefAcc[R, Any, Any]) -> list[Any]:  # type: ignore[override]
+    def to_json(self, ref: R | RefAcc[R, Any, Any]) -> list[Any]:  # ty: ignore[incompatible-method-override]
         """Serialize :class:`~anndata.acc.AdRef` to a JSON-compatible list, relative to this modality."""
-        return ["mod", self.mod, super().to_json(_split_mod(ref)[1])]  # type: ignore[arg-type]
+        return ["mod", self.mod, super().to_json(_split_mod(ref)[1])]
 
 
 @dataclass(frozen=True)
-class ModItemAcc[R: AdRef](ScopeAcc[R, MuData, AnnData | MuData]):  # type: ignore[type-var]
+class ModItemAcc[R: AdRef](ScopeAcc[R, MuData, AnnData | MuData]):
     """Reference accessor for a modality (`mdata.mod[k]`).
 
     It is the :attr:`~anndata.acc.RefAcc.scope` of all accessors created from a :class:`ModAcc`.
@@ -106,7 +106,7 @@ def _split_mod(acc: Any) -> tuple[str | None, Any]:
 
 
 @dataclass(frozen=True)
-class ModMapAcc[R: AdRef[str, MuData]](RefAcc[R, str, MuData]):  # type: ignore[type-var]
+class ModMapAcc[R: AdRef[str, MuData]](RefAcc[R, str, MuData, Mapping[str, InMemoryArray], InMemoryArray]):
     """Reference accessor for modality maps (:attr:`~MuAcc.obsmap` / :attr:`~MuAcc.varmap`)."""
 
     dim: Literal["obs", "var"]
@@ -128,7 +128,14 @@ class ModMapAcc[R: AdRef[str, MuData]](RefAcc[R, str, MuData]):  # type: ignore[
         m = getattr(mdata, f"{self.dim}map")
         return idx is None or idx in m
 
-    def get(self, mdata: MuData, idx: str | NO_IDX = NO_IDX, /) -> InMemoryArray:
+    def __getitem__(self, idx: str, /) -> R:
+        return super().__getitem__(idx)
+
+    @overload
+    def get(self, mdata: MuData, /) -> Mapping[str, InMemoryArray]: ...
+    @overload
+    def get(self, mdata: MuData, idx: str, /) -> InMemoryArray: ...
+    def get(self, mdata: MuData, idx: str | NO_IDX = NO_IDX, /) -> Mapping[str, InMemoryArray] | InMemoryArray:
         """Get the referenced modality map from the :class:`~mudata.MuData` object."""
         m = getattr(mdata, f"{self.dim}map")
         if idx is NO_IDX:
@@ -144,13 +151,13 @@ class ModMapAcc[R: AdRef[str, MuData]](RefAcc[R, str, MuData]):  # type: ignore[
 
 
 @dataclass(frozen=True, kw_only=True)
-class MultiModAcc[R: AdRef](MapAcc[ModAcc[R]]):  # type: ignore[type-var]
+class MultiModAcc[R: AdRef](MapAcc[ModAcc[R], Mapping[str, MuData | AnnData]]):  # ty: ignore[invalid-type-arguments]
     """Accessor for modalities (:attr:`~MuAcc.mod`)."""
 
     ref_class: type[R]
     ref_acc_cls: type[ModAcc] = ModAcc
 
-    def get(self, data: MuData, /) -> Mapping[str, MuData | AnnData]:  # type: ignore[override]
+    def get(self, data: MuData, /) -> Mapping[str, MuData | AnnData]:  # ty: ignore[incompatible-method-override]
         return data.mod
 
     def __getitem__(self, k: str, /) -> ModAcc[R]:
@@ -195,8 +202,8 @@ class MuAcc[R: AdRef](AdAcc[R]):
     def __repr__(self) -> str:
         return "A"
 
-    def resolve(  # type: ignore[override] # return types
-        self, spec: str, *, strict: Literal[True] = True, vec: None | None = None
+    def resolve(  # ty: ignore[incompatible-method-override] # return types
+        self, spec: str, *, strict: Literal[True] = True, vec: bool | None = None
     ) -> R | RefAcc[R, Any, Any] | ModAcc[R] | None:
         """Create :class:`~anndata.acc.AdRef` from a simplified string."""
         if not strict:
@@ -216,16 +223,16 @@ class MuAcc[R: AdRef](AdAcc[R]):
                 if not mod:
                     raise ValueError(f"Cannot parse accessor{spec!r} that has an empty modality.")
                 acc = self.mod[mod]
-                return super().resolve.__func__(acc, spec[modend + 1 :], strict=strict, vec=vec)  # type: ignore[attr-defined] # https://github.com/python/mypy/issues/14235
+                return super().resolve.__func__(acc, spec[modend + 1 :], strict=strict, vec=vec)  # ty: ignore[no-matching-overload]
             case "obsmap" | "varmap":
                 if firstdot == len(spec):
                     raise ValueError(f"Cannot parse accessor{spec!r} that has an empty modality.")
                 mod = spec[firstdot + 1 :]
                 return getattr(self, firstattr)[mod]
             case _:
-                return super().resolve(spec, strict=strict, vec=vec)  # type: ignore[return-value] # LayerAcc is never returned
+                return super().resolve(spec, strict=strict, vec=vec)  # ty: ignore[no-matching-overload] # LayerAcc is never returned
 
-    def to_json(self, ref: R | RefAcc[R, Any, Any] | ModAcc[R]) -> list[Any]:  # type: ignore[override]
+    def to_json(self, ref: R | RefAcc[R, Any, Any] | ModAcc[R]) -> list[Any]:  # ty: ignore[incompatible-method-override]
         """Serialize :class:`~anndata.acc.AdRef` or a whole container accessor to a JSON-compatible list.
 
         Schema: `acc-schema-v1.json <../acc-schema-v1.json>`_
@@ -236,11 +243,11 @@ class MuAcc[R: AdRef](AdAcc[R]):
             return [f"{ref.acc.dim}map", ref.idx]
         mod, inner = _split_mod(ref)
         if mod is None:
-            return super().to_json(ref)  # type: ignore[arg-type]
-        return ["mod", mod, super().to_json(inner)]  # type: ignore[arg-type]
+            return super().to_json(ref)  # ty: ignore[invalid-argument-type]
+        return ["mod", mod, super().to_json(inner)]
 
-    def from_json(  # type: ignore[override]
-        self, data: Sequence[str | int | None | Sequence[str | int | None]], *, vec: bool | None = None
+    def from_json(  # ty: ignore[incompatible-method-override] # return types
+        self, data: AccJson, *, vec: bool | None = None
     ) -> R | RefAcc[R, Any, Any] | ModAcc[R]:
         """Create a :class:`~anndata.acc.AdRef` from a JSON sequence.
 
@@ -250,12 +257,12 @@ class MuAcc[R: AdRef](AdAcc[R]):
             case ["mod", str() as modname]:
                 return self.mod[modname]
             case ["mod", str() as modname, Sequence() as inner]:
-                return self.mod[modname].from_json(inner, vec=vec)  # type: ignore[return-value, arg-type]
+                return self.mod[modname].from_json(inner, vec=vec)  # ty: ignore[no-matching-overload]
             case ["obsmap" | "varmap" as dim, str() as modname]:
                 acc = self.obsmap if dim == "obsmap" else self.varmap
                 return acc[modname]
             case _:
-                return super().from_json(data, vec=vec)  # type: ignore[return-value, arg-type]
+                return super().from_json(data, vec=vec)  # ty: ignore[no-matching-overload]
 
 
 del MuAcc.__dataclass_fields__["X"]

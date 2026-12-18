@@ -53,21 +53,21 @@ class _ModalityMapAcc[I, R](_ModalityMixin):
         if self.mod not in mdata.mod:
             return False
         else:
-            return super().isin(mdata.mod[self.mod], idx)  # type: ignore[misc] # protocol doesn't work due to https://github.com/python/mypy/issues/14757#issuecomment-2196695518
+            return super().isin(mdata.mod[self.mod], idx)
 
     def get(self, mdata: MuData, idx: I | NO_IDX = NO_IDX, /) -> R:
         if not self._setting:
-            return super().get(mdata.mod[self.mod], idx)  # type: ignore[misc]
+            return super().get(mdata.mod[self.mod], idx)
         else:  # anndata's accessors implement set() by first calling self.get() on the passed object
-            return super().get(mdata, idx)  # type: ignore[misc]
+            return super().get(mdata, idx)
 
     def set(self, mdata: MuData, idx: I | NO_IDX, value: Any, /) -> None:
         with self._set():
-            super().set(mdata.mod[self.mod], idx, value)  # type: ignore[misc]
+            super().set(mdata.mod[self.mod], idx, value)
 
 
 @dataclass(frozen=True)
-class ModLayerAcc[R: AdRef[Idx2D, MuData]](_ModalityMapAcc[Idx2D, InMemoryArray], LayerAcc[R]):  # type: ignore[type-var,misc]
+class ModLayerAcc[R: AdRef[Idx2D, MuData]](_ModalityMapAcc[Idx2D, InMemoryArray], LayerAcc[R]):
     """Reference accessor for arrays in :attr:`~anndata.acc.AdAcc.layers`."""
 
     def __repr__(self) -> str:
@@ -90,7 +90,7 @@ class ModLayerMapAcc[R: AdRef](_ModalityMixin, LayerMapAcc[R]):
 
 
 @dataclass(frozen=True)
-class ModMetaAcc[R: AdRef[str, MuData]](  # type: ignore[misc]
+class ModMetaAcc[R: AdRef[str, MuData]](
     _ModalityMapAcc[str, DataFrameLike | pd.api.extensions.ExtensionArray | XVariable], MetaAcc[R]
 ):
     """Reference accessor for arrays from metadata containers (:attr:`~anndata.acc.AdAcc.obs` / :attr:`~anndata.acc.AdAcc.var`)."""
@@ -100,7 +100,7 @@ class ModMetaAcc[R: AdRef[str, MuData]](  # type: ignore[misc]
 
 
 @dataclass(frozen=True)
-class ModMultiAcc[R: AdRef[int, MuData]](_ModalityMapAcc[int, InMemoryArray], MultiAcc[R]):  # type: ignore[misc]
+class ModMultiAcc[R: AdRef[int, MuData]](_ModalityMapAcc[int, InMemoryArray], MultiAcc[R]):
     """Reference accessor for arrays from multi-dimensional containers (:attr:`~anndata.acc.AdAcc.obsm` / :attr:`~anndata.acc.AdAcc.varm`)."""
 
     def __repr__(self) -> str:
@@ -123,7 +123,7 @@ class ModMultiMapAcc[R: AdRef](_ModalityMixin, MultiMapAcc[R]):
 
 
 @dataclass(frozen=True)
-class ModGraphAcc[R: AdRef[Idx2D, MuData]](_ModalityMapAcc[Idx2D, InMemoryArray], GraphAcc[R]):  # type: ignore[misc]
+class ModGraphAcc[R: AdRef[Idx2D, MuData]](_ModalityMapAcc[Idx2D, InMemoryArray], GraphAcc[R]):
     """Reference accessor for arrays from graph containers (:attr:`~anndata.acc.AdAcc.obsp` / :attr:`~anndata.acc.AdAcc.varp`)."""
 
     def __repr__(self) -> str:
@@ -167,6 +167,9 @@ class ModMapAcc[R: AdRef[str, MuData]](RefAcc[R, str, MuData]):
         """Check if the referenced modality map is in the :class:`~mudata.MuData` object."""
         m = getattr(mdata, f"{self.dim}map")
         return idx is None or idx in m
+
+    def __getitem__(self, idx: str, /) -> R:
+        return super().__getitem__(idx)
 
     def get(self, mdata: MuData, idx: str | NO_IDX = NO_IDX, /) -> InMemoryArray:
         """Get the referenced modality map from the :class:`~mudata.MuData` object."""
@@ -227,13 +230,13 @@ class ModAcc[R: AdRef](_ModalityMixin, AdAcc[R]):
     def __repr__(self) -> str:
         return f"A.mod[{self.mod!r}]"
 
-    def to_json(self, ref: R) -> list[str | list[str | int | None]]:  # type: ignore[override]
+    def to_json(self, ref: R) -> list[str | list[str | int | None]]:
         """Serialize :class:`~anndata.acc.AdRef` to a JSON-compatible list."""
         return ["mod", self.mod, super().to_json(ref)]
 
 
 @dataclass(frozen=True, kw_only=True)
-class MultiModAcc[R: AdRef](MapAcc[ModAcc[R]]):  # type: ignore[type-var]
+class MultiModAcc[R: AdRef](MapAcc[ModAcc[R]]):
     """Accessor for modalities (:attr:`~MuAcc.mod`)."""
 
     ref_class: type[R]
@@ -281,8 +284,8 @@ class MuAcc[R: AdRef](AdAcc[R]):
     def __repr__(self) -> str:
         return "A"
 
-    def resolve(  # type: ignore[override] # return types
-        self, spec: str, *, strict: Literal[True] = True, vec: None | None = None
+    def resolve(
+        self, spec: str, *, strict: Literal[True] = True, vec: bool | None = None
     ) -> (
         R
         | ModLayerAcc[R]
@@ -312,16 +315,16 @@ class MuAcc[R: AdRef](AdAcc[R]):
                 if not mod:
                     raise ValueError(f"Cannot parse accessor{spec!r} that has an empty modality.")
                 acc = self.mod[mod]
-                return super().resolve.__func__(acc, spec[modend + 1 :], strict=strict, vec=vec)  # type: ignore[attr-defined] # https://github.com/python/mypy/issues/14235
+                return super().resolve.__func__(acc, spec[modend + 1 :], strict=strict, vec=vec)
             case "obsmap" | "varmap":
                 if firstdot == len(spec):
                     raise ValueError(f"Cannot parse accessor{spec!r} that has an empty modality.")
                 mod = spec[firstdot + 1 :]
                 return getattr(self, firstattr)[mod]
             case _:
-                return super().resolve(spec, strict=strict, vec=vec)  # type: ignore[return-value] # LayerAcc is never returned
+                return super().resolve(spec, strict=strict, vec=vec)
 
-    def to_json(  # type: ignore[override]
+    def to_json(
         self, ref: R | ModLayerAcc[R] | ModMultiAcc[R] | ModGraphAcc[R] | MultiAcc[R] | GraphAcc[R] | ModAcc[R]
     ) -> list[str | int | None | list[str | int | None]]:
         """Serialize :class:`~anndata.acc.AdRef` or a whole container accessor to a JSON-compatible list.
@@ -335,12 +338,12 @@ class MuAcc[R: AdRef](AdAcc[R]):
 
         ret = super().to_json(ref)
         if isinstance(ref, _ModalityMixin):
-            ret = ["mod", ref.mod, ret]  # type: ignore[list-item]
+            ret = ["mod", ref.mod, ret]
         elif isinstance(ref, AdRef) and isinstance(ref.acc, _ModalityMixin):
-            ret = ["mod", ref.acc.mod, ret]  # type: ignore[list-item]
-        return ret  # type: ignore[return-value]
+            ret = ["mod", ref.acc.mod, ret]
+        return ret
 
-    def from_json(  # type: ignore[override]
+    def from_json(
         self, data: Sequence[str | int | None | Sequence[str | int | None]], *, vec: bool | None = None
     ) -> R | ModLayerAcc[R] | ModMultiAcc[R] | ModGraphAcc[R] | MultiAcc[R] | GraphAcc[R] | ModAcc[R]:
         """Create a :class:`~anndata.acc.AdRef` from a JSON sequence.
@@ -351,12 +354,12 @@ class MuAcc[R: AdRef](AdAcc[R]):
             case ["mod", str() as modname]:
                 return self.mod[modname]
             case ["mod", str() as modname, Sequence() as inner]:
-                return self.mod[modname].from_json(inner, vec=vec)  # type: ignore[return-value, arg-type]
+                return self.mod[modname].from_json(inner, vec=vec)
             case ["obsmap" | "varmap" as dim, str() as modname]:
                 acc = self.obsmap if dim == "obsmap" else self.varmap
                 return acc[modname]
             case _:
-                return super().from_json(data, vec=vec)  # type: ignore[return-value, arg-type]
+                return super().from_json(data, vec=vec)
 
 
 del MuAcc.__dataclass_fields__["X"]

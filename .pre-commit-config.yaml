@@ -31,8 +31,8 @@ repos:
         groups: [format]
   - repo: local
     hooks:
-      - id: mypy
-        name: mypy
+      - id: ty
+        name: ty
         entry: hatch check types
         language: system
         types: [python]

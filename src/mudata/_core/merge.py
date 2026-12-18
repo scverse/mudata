@@ -1,6 +1,6 @@
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Hashable, Mapping
 from functools import reduce
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -33,7 +33,7 @@ def concat(
     merge: StrategiesLiteral | Callable | None = None,
     uns_merge: StrategiesLiteral | Callable | None = None,
     label: str | None = None,
-    keys: Collection | None = None,
+    keys: Collection[Hashable] | None = None,
     index_unique: str | None = None,
     fill_value: Any | None = None,
     pairwise: bool = False,
@@ -126,9 +126,10 @@ def concat(
     if isinstance(mdatas, Mapping):
         if keys is not None:
             raise TypeError("Cannot specify categories in both mapping keys and using `keys`. Only specify this once.")
-        keys, mdatas = list(mdatas.keys()), list(mdatas.values())
+        keys = list(mdatas.keys())
+        mdatas: list[MuData] = list(mdatas.values())
     else:
-        mdatas = list(mdatas)
+        mdatas: list[MuData] = list(mdatas)
 
     if keys is None:
         keys = np.arange(len(mdatas)).astype(str)
@@ -155,7 +156,7 @@ def concat(
         if not all(isinstance(mdata[m], AnnData) for mdata in mdatas):
             raise ValueError("All common modality objects must be AnnData objects.")
         modalities[m] = ad_concat(
-            [mdata[m] for mdata in mdatas],  # type:ignore[misc]
+            [mdata[m] for mdata in mdatas],
             axis=axis,
             join=join,
             merge=merge,
@@ -169,21 +170,22 @@ def concat(
 
     # Then concatenate multimodal annotations
     axis, dim = _resolve_axis(axis=axis)
-    alt_axis, alt_dim = _resolve_axis(axis=cast(Literal[0, 1], (1 - axis)))
+    alt_axis, alt_dim = _resolve_axis(axis=1 - axis)
 
     # Label column
     label_col = pd.Categorical.from_codes(
-        np.repeat(np.arange(len(mdatas)), [m.shape[axis] for m in mdatas]), categories=pd.Index(keys)
+        np.repeat(np.arange(len(mdatas)), [m.shape[axis] for m in mdatas]),
+        categories=pd.Index(keys),  # ty: ignore[no-matching-overload]
     )
 
     # Combining indexes
-    concat_indices = pd.concat([pd.Series(axis_indices(m, axis=axis)) for m in mdatas], axis=0, ignore_index=True)  # type: ignore[arg-type, call-overload]
+    concat_indices = pd.concat([pd.Series(axis_indices(m, axis=axis)) for m in mdatas], axis=0, ignore_index=True)  # ty: ignore[invalid-argument-type]
     if index_unique is not None:
         concat_indices = concat_indices.str.cat(label_col.map(str), sep=index_unique)
     concat_indices = pd.Index(concat_indices)
 
-    alt_indices = merge_indices([axis_indices(m, axis=alt_axis) for m in mdatas], join=join)  # type: ignore[arg-type]
-    reindexers = [gen_reindexer(alt_indices, axis_indices(m, axis=alt_axis)) for m in mdatas]  # type: ignore[arg-type]
+    alt_indices = merge_indices([axis_indices(m, axis=alt_axis) for m in mdatas], join=join)  # ty: ignore[invalid-argument-type]
+    reindexers = [gen_reindexer(alt_indices, axis_indices(m, axis=alt_axis)) for m in mdatas]  # ty: ignore[invalid-argument-type]
 
     # Annotation for concatenation axis
     check_combinable_cols([getattr(m, dim).columns for m in mdatas], join=join)
@@ -247,7 +249,7 @@ def concat(
     # TODO: attrmap
 
     return MuData(
-        **{
+        **{  # ty: ignore[invalid-argument-type] # ty doesn't handle keys of the dict that are only known at runtime (dim, alt_dim, etc)
             "data": modalities,
             "axis": axis,
             dim: concat_annot,

@@ -52,7 +52,7 @@ def test_write_read_basic(
     # Test implementation (storage) as well
     f = open_func(filepath, mode="r")
     assert "mod-order" in f["mod"].attrs
-    assert list(f["mod"].attrs["mod-order"]) == ["mod2", "mod1"]  # type: ignore[arg-type]
+    assert list(f["mod"].attrs["mod-order"]) == ["mod2", "mod1"]  # ty: ignore[invalid-argument-type]
 
 
 def test_set_filename(mdata: md.MuData, filepath_h5mu: str | Path):
@@ -94,7 +94,7 @@ def test_h5mu_backed(mdata: md.MuData, filepath_h5mu: str | Path, filepath2_h5mu
 
     # When backed, the matrix is read-only
     with pytest.raises(OSError):
-        mdata_.mod["mod1"].X[10, 5] = 0  # type: ignore[index]
+        mdata_.mod["mod1"].X[10, 5] = 0  # ty: ignore[invalid-assignment]
 
     mdata_.filename = filepath2_h5mu
     assert mdata_.isbacked
@@ -117,11 +117,11 @@ def test_write_read_h5ad(mdata: md.MuData, filepath_h5mu: str | Path):
     adata = mdata["mod1"]
     ad.io.write_h5ad(filepath_h5mu, adata)
     with pytest.raises(ValueError, match="has to contain .mod"):
-        md.write_h5ad(filepath_h5mu, "mod1", mdata)
+        md.write_h5ad(filepath_h5mu, "mod1", mdata)  # ty: ignore[deprecated]
 
     md.write_h5mu(filepath_h5mu, mdata)
     adata.obs["foo"] = 42
-    md.write_h5ad(filepath_h5mu, "mod1", mdata)
+    md.write_h5ad(filepath_h5mu, "mod1", mdata)  # ty: ignore[deprecated]
     adata_ = md.read_h5ad(filepath_h5mu, "mod1")
     assert_equal(adata, adata_, exact=True)
 
@@ -133,39 +133,39 @@ def test_write_read_h5ad(mdata: md.MuData, filepath_h5mu: str | Path):
 @pytest.mark.filterwarnings("ignore:.+Use write_h5mu:FutureWarning")
 def test_write_read(mdata: md.MuData, tmp_path: Path, filepath_h5mu: Path, filepath_h5ad: Path):
     with pytest.raises(ValueError, match="only save MuData"):
-        md.write(str(filepath_h5mu) + ".h5ad", mdata)
+        md.write(str(filepath_h5mu) + ".h5ad", mdata)  # ty: ignore[deprecated]
     with pytest.raises(ValueError, match="MuData object can be saved"):
-        md.write(filepath_h5mu, mdata["mod1"])
+        md.write(filepath_h5mu, mdata["mod1"])  # ty: ignore[deprecated]
 
-    md.write(filepath_h5mu, mdata)
+    md.write(filepath_h5mu, mdata)  # ty: ignore[deprecated]
     mdata_ = md.read(filepath_h5mu)
     assert_equal(mdata, mdata_, exact=True)
 
     adata = mdata["mod1"]
     with pytest.raises(ValueError, match="If a single modality is to be written"):
-        md.write(str(filepath_h5mu) + "foo", adata)
+        md.write(str(filepath_h5mu) + "foo", adata)  # ty: ignore[deprecated]
     with pytest.raises(ValueError, match="If a single modality is to be read"):
         md.read(str(filepath_h5mu) + "foo")
 
     adata.obs["foo"] = 42
-    md.write(filepath_h5mu / "mod1", adata)
+    md.write(filepath_h5mu / "mod1", adata)  # ty: ignore[deprecated]
     adata_ = md.read(filepath_h5mu / "mod1")
     assert_equal(adata, adata_, exact=True)
 
     adata.obs["bar"] = 1337
-    md.write(filepath_h5mu / "mod" / "mod1", adata)
+    md.write(filepath_h5mu / "mod" / "mod1", adata)  # ty: ignore[deprecated]
     adata_ = md.read(filepath_h5mu / "mod" / "mod1")
     assert_equal(adata, adata_, exact=True)
 
     with pytest.raises(ValueError, match="cannot contain slashes"):
-        md.write(filepath_h5mu / "foo" / "bar", adata)
+        md.write(filepath_h5mu / "foo" / "bar", adata)  # ty: ignore[deprecated]
     with pytest.raises(ValueError, match="cannot contain slashes"):
         md.read(filepath_h5mu / "foo" / "bar")
 
     with pytest.raises(ValueError, match="objects are accepted"):
-        md.write(tmp_path / "foo", "bar")  # type: ignore[arg-type]
+        md.write(tmp_path / "foo", "bar")  # ty: ignore[invalid-argument-type, deprecated]
 
-    md.write(filepath_h5ad, adata)
+    md.write(filepath_h5ad, adata)  # ty: ignore[deprecated]
     adata_ = md.read(filepath_h5ad)
     assert_equal(adata, adata_, exact=True)
 

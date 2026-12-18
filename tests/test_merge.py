@@ -18,8 +18,8 @@ def test_merge(mdata_nouniqueobs: md.MuData, filepath_h5mu: str | Path, roundtri
     assert list(mdata_.mod.keys()) == ["mod1", "mod2"]
     for m in mdata_.mod:
         assert mdata_.mod[m].shape == mdata_nouniqueobs.mod[m].shape
-    assert np.array_equal(mdata_.mod["mod1"].X, mdata_nouniqueobs.mod["mod1"].X)  # type:ignore[arg-type]
-    assert np.array_equal(mdata_.mod["mod2"].X, mdata_nouniqueobs.mod["mod2"].X)  # type:ignore[arg-type]
+    assert np.array_equal(mdata_.mod["mod1"].X, mdata_nouniqueobs.mod["mod1"].X)  # ty: ignore[invalid-argument-type]
+    assert np.array_equal(mdata_.mod["mod2"].X, mdata_nouniqueobs.mod["mod2"].X)  # ty: ignore[invalid-argument-type]
 
 
 @pytest.mark.parametrize("join", ("inner", "outer"))
@@ -31,8 +31,8 @@ def test_concat_preserves_input_modality_masks(
     mdata1.varm["shared"] = np.ones((mdata1.n_vars, 2))
     mdata2.varm["shared"] = np.ones((mdata2.n_vars, 2))
 
-    orig_obsm = [m.obsm.copy() for m in (mdata1, mdata2)]  # type: ignore[attr-defined]
-    orig_varm = [m.varm.copy() for m in (mdata1, mdata2)]  # type: ignore[attr-defined]
+    orig_obsm = [m.obsm.copy() for m in (mdata1, mdata2)]  # ty: ignore[missing-attribute]
+    orig_varm = [m.varm.copy() for m in (mdata1, mdata2)]  # ty: ignore[missing-attribute]
 
     concatenated = md.concat([mdata1, mdata2], join=join, merge=merge)
 

@@ -15,28 +15,28 @@ class _AnnDataSurrogate:
 
 
 class MuDataFileManager(_AnnDataFileManager):
-    def __init__(self, filename: str | PathLike | None = None, filemode: Literal["r", "r+"] | None = None):
+    def __init__(self, file_name: str | PathLike | None = None, filemode: Literal["r", "r+"] | None = None):
         self._counter = 0
         self._children: set[AnnDataFileManager] = set()
-        if filename is not None:
-            filename = Path(filename)
-        super().__init__(_AnnDataSurrogate(), filename, filemode)  # type:ignore[arg-type]
+        if file_name is not None:
+            file_name = Path(file_name)
+        super().__init__(_AnnDataSurrogate(), file_name, filemode)  # ty: ignore[invalid-argument-type]
 
     def open(
-        self, filename: str | PathLike | None = None, filemode: Literal["r", "r+"] | None = None, add_ref=False
+        self, file_name: str | PathLike | None = None, filemode: Literal["r", "r+"] | None = None, add_ref=False
     ) -> bool:
         if self.is_open and (
-            filename is None and filemode is None or filename == self.filename and filemode == self._filemode
+            file_name is None and filemode is None or file_name == self.filename and filemode == self._filemode
         ):
             if add_ref:
                 self._counter += 1
             return False
 
         if self.is_open:
-            self._file.close()  # type: ignore[union-attr]
+            self._file.close()  # ty: ignore[missing-union-attribute]
 
-        if filename is not None:
-            self.filename = filename
+        if file_name is not None:
+            self.filename = file_name
         if filemode is not None:
             self._filemode = filemode
         if self.filename is None:
@@ -55,13 +55,13 @@ class MuDataFileManager(_AnnDataFileManager):
         if self._counter > 0:
             self._counter -= 1
         if self._counter == 0 and self.is_open:
-            self._file.close()  # type: ignore[union-attr]
+            self._file.close()  # ty: ignore[missing-union-attribute]
 
     def _to_memory_mode(self) -> None:
         if self.is_open:
             for m in self._children:
                 m._to_memory_mode()
-            self._file.close()  # type: ignore[union-attr]
+            self._file.close()  # ty: ignore[missing-union-attribute]
             self._file = None
             self.filename = None
 
@@ -80,8 +80,8 @@ class AnnDataFileManager(_AnnDataFileManager):
         if parent.is_open:
             self._set_file()
 
-    def open(self, filename: PathLike | str | None = None, filemode: Literal["r", "r+"] | None = None) -> None:
-        if not self._parent.open(filename, filemode, add_ref=True):
+    def open(self, file_name: PathLike | str | None = None, filemode: Literal["r", "r+"] | None = None) -> None:
+        if not self._parent.open(file_name, filemode, add_ref=True):
             self._set_file()
 
     def _set_file(self) -> None:
