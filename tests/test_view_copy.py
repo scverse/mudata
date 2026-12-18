@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from anndata import ImplicitModificationWarning
 from anndata.tests.helpers import assert_equal
 from scipy import sparse
 
@@ -208,49 +209,70 @@ def _test_view_after_setattr(
                 assert (v.columns == mdata_ref.varm[k].columns).all()  # ty: ignore[missing-union-attribute]
 
 
-@pytest.mark.filterwarnings("ignore::anndata.ImplicitModificationWarning")
 def test_view_setattr(mdata_with_obsp: md.MuData):
     view = mdata_with_obsp[:42, :]
-    view.obs_names = [f"foo_{i}" for i in range(len(view))]
+    with pytest.warns(ImplicitModificationWarning):
+        view.obs_names = [f"foo_{i}" for i in range(len(view))]
     _test_view_after_setattr(view, mdata_with_obsp)
 
     view = mdata_with_obsp[:42, :]
-    view.uns["foo"] = 42
+    with pytest.warns(ImplicitModificationWarning):
+        view.uns["foo"] = 42
     _test_view_after_setattr(view, mdata_with_obsp, "uns")
 
     view = mdata_with_obsp[:42, :]
-    view.obsp["distances"][1, 2] = 42  # ty: ignore[invalid-assignment]
+    with pytest.warns(ImplicitModificationWarning):
+        view.obsp["distances"][1, 2] = 42  # ty: ignore[invalid-assignment]
     _test_view_after_setattr(view, mdata_with_obsp)
 
     view = mdata_with_obsp[:42, :]
-    view.varp["correlations"][1, 2] = 42  # ty: ignore[invalid-assignment]
+    with pytest.warns(ImplicitModificationWarning):
+        view.varp["correlations"][1, 2] = 42  # ty: ignore[invalid-assignment]
     _test_view_after_setattr(view, mdata_with_obsp)
 
     view = mdata_with_obsp[:42, :]
-    view.obs["foo"] = 42
+    with pytest.warns(ImplicitModificationWarning):
+        view.obs["foo"] = 42
     _test_view_after_setattr(view, mdata_with_obsp, "obs")
 
     view = mdata_with_obsp[:42, :]
-    view.var = pd.DataFrame(index=[f"foo_{i}" for i in range(view.shape[1])])
+    with pytest.warns(ImplicitModificationWarning):
+        view.var = pd.DataFrame(index=[f"foo_{i}" for i in range(view.shape[1])])
     _test_view_after_setattr(view, mdata_with_obsp, "var")
 
     view = mdata_with_obsp[:42, :]
-    view.obsm["foo"] = np.arange(2 * len(view)).reshape(-1, 2)
+    with pytest.warns(ImplicitModificationWarning):
+        view.obsm["foo"] = np.arange(2 * len(view)).reshape(-1, 2)
     _test_view_after_setattr(view, mdata_with_obsp, "obsm")
 
     view = mdata_with_obsp[:42, :]
-    view.varm["foo"] = np.arange(2 * view.shape[1]).reshape(-1, 2)
+    with pytest.warns(ImplicitModificationWarning):
+        view.varm["foo"] = np.arange(2 * view.shape[1]).reshape(-1, 2)
     _test_view_after_setattr(view, mdata_with_obsp, "varm")
 
     for attr in ("obsm", "varm", "obsp", "varp", "uns"):
         view = mdata_with_obsp[:42, :]
-        delattr(view, attr)
+        with pytest.warns(ImplicitModificationWarning):
+            delattr(view, attr)
         _test_view_after_setattr(view, mdata_with_obsp, attr)
 
     view = mdata_with_obsp[:42, :]
-    del view.mod["mod1"]
+    with pytest.warns(ImplicitModificationWarning):
+        del view.mod["mod1"]
     _test_view_after_setattr(view, mdata_with_obsp, expected_keys={"mod2"})
 
     view = mdata_with_obsp[:42, :]
-    view.mod["mod1"] = mdata_with_obsp["mod1"]
+    with pytest.warns(ImplicitModificationWarning):
+        view.mod["mod1"] = mdata_with_obsp["mod1"]
+    _test_view_after_setattr(view, mdata_with_obsp)
+
+    view = mdata_with_obsp[:42, :]
+    with (
+        pytest.warns(ImplicitModificationWarning),
+        pytest.raises(ValueError, match="destination is read-only"),
+    ):  # read-only since Pandas 3.1
+        view.obsmap["mod1"][1] = 42
+
+    with pytest.warns(ImplicitModificationWarning):
+        view.obsmap["mod1"] = view.obsmap["mod2"]
     _test_view_after_setattr(view, mdata_with_obsp)

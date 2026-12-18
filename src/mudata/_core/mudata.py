@@ -9,6 +9,7 @@ from functools import reduce
 from hashlib import sha1
 from itertools import chain, combinations
 from numbers import Integral
+from pathlib import Path
 from random import choices
 from string import ascii_letters, digits
 from types import MappingProxyType
@@ -16,11 +17,12 @@ from typing import TYPE_CHECKING, Any, Literal, Self, cast, overload
 
 import numpy as np
 import pandas as pd
-from anndata import AnnData
+from anndata import AnnData, ImplicitModificationWarning
 from anndata import settings as ad_settings
+from anndata._core.access import ElementRef
 from anndata._core.aligned_mapping import AxisArrays, AxisArraysView, PairwiseArrays
 from anndata._core.index import _normalize_indices
-from anndata._core.views import DataFrameView, _resolve_idxs, view_update
+from anndata._core.views import DataFrameView, _resolve_idxs, as_view, view_update
 from anndata.typing import Index
 from anndata.utils import convert_to_dict
 from legacy_api_wrap import legacy_api
@@ -42,7 +44,6 @@ from .views import DictView
 
 if TYPE_CHECKING:
     from os import PathLike
-    from pathlib import Path
 
     from anndata.acc import (
         AdAcc,
@@ -62,6 +63,8 @@ if TYPE_CHECKING:
 
     from ..acc import ModAcc, MultiModAcc
 
+_FILE_PREFIXES = (str(Path(__file__).parent),)
+
 
 class ModalityMapItemsView(ItemsView):
     def __iter__(self) -> Iterator[tuple[str, np.ndarray[tuple[int], np.dtype[np.unsignedinteger]]]]:
@@ -76,14 +79,32 @@ class ModalityMapValuesView(ValuesView):
 
 
 class ModalityMapAxisArraysView(AxisArraysView):
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._data = {}
+
     def __getitem__(self, key: str) -> np.ndarray[tuple[int], np.dtype[np.unsignedinteger]]:
-        return cast(np.ndarray, super().__getitem__(key)).ravel()
+        try:
+            return self._data[key]
+        except KeyError:
+            ref_map = getattr(cast(MuData, self.parent)._mudata_ref, self.attrname)[key].ravel()
+            view_map = np.zeros((self.parent.shape[self._axis]), dtype=ref_map.dtype)
+            ref_idx = self.parent._oidx if self._axis == 0 else self.parent._vidx
+            cidx = ref_map[ref_idx] > 0
+            view_map[cidx] = np.arange(cidx.sum()) + 1
+            view_map = as_view(view_map, ElementRef(self.parent, self.attrname, (key,)))
+            self._data[key] = view_map
+            return view_map
 
     def items(self) -> ModalityMapItemsView:
         return ModalityMapItemsView(self)
 
     def values(self) -> ModalityMapValuesView:
         return ModalityMapValuesView(self)
+
+    @property
+    def attrname(self) -> str:
+        return f"{self.dim}map"
 
 
 class ModalityMapAxisArrays(AxisArrays):
@@ -101,32 +122,6 @@ class ModalityMapAxisArrays(AxisArrays):
     @property
     def attrname(self) -> str:
         return f"{self.dim}map"
-
-
-class ViewModalityMapAxisArrays(ModalityMapAxisArrays):
-    def keys(self) -> KeysView:
-        return getattr(cast(MuData, self.parent)._mudata_ref, self.attrname).keys()
-
-    def __iter__(self) -> Iterator[str]:
-        yield from self.keys()
-
-    def __len__(self) -> int:
-        return len(getattr(cast(MuData, self.parent)._mudata_ref, self.attrname))
-
-    def __contains__(self, key: object) -> bool:
-        return key in getattr(cast(MuData, self.parent)._mudata_ref, self.attrname)
-
-    def __getitem__(self, key: str) -> np.ndarray[tuple[int], np.dtype[np.unsignedinteger]]:
-        try:
-            return super().__getitem__(key)
-        except KeyError:
-            ref_map = getattr(cast(MuData, self.parent)._mudata_ref, self.attrname)[key]
-            view_map = np.zeros((self.parent.shape[self._axis]), dtype=ref_map.dtype)
-            ref_idx = self.parent._oidx if self._axis == 0 else self.parent._vidx
-            cidx = ref_map[ref_idx] > 0
-            view_map[cidx] = np.arange(cidx.sum()) + 1
-            self[key] = view_map
-            return view_map
 
 
 class ModDict(UserDict[str, "AnnData | MuData"]):
@@ -220,12 +215,30 @@ class ModDictView(ModDict):
         return key in self._parent._mudata_ref.mod  # ty: ignore[missing-union-attribute] # parent is view
 
     def __setitem__(self, key: str, item: AnnData | MuData) -> None:
+        warnings.warn(
+            f"Setting modality '{key}' of view, initializing view as actual.",
+            ImplicitModificationWarning,
+            skip_file_prefixes=_FILE_PREFIXES,
+        )
         with view_update(self._parent, "mod", ()) as mods:  # ty: ignore[invalid-argument-type]
             mods[key] = item
 
     def __delitem__(self, key: str) -> None:
+        warnings.warn(
+            f"Deleting modality '{key}' of view, initializing view as actual.",
+            ImplicitModificationWarning,
+            skip_file_prefixes=_FILE_PREFIXES,
+        )
         with view_update(self._parent, "mod", ()) as mods:  # ty: ignore[invalid-argument-type]
             del mods[key]
+
+
+def warn_implicit_modification(attrname: str):
+    warnings.warn(
+        f"Setting element `.{attrname}` of view, initializing view as actual.",
+        ImplicitModificationWarning,
+        skip_file_prefixes=_FILE_PREFIXES,
+    )
 
 
 class MuData:
@@ -385,8 +398,8 @@ class MuData:
         self._varm = mudata_ref.varm._view(self, (varidx,))  # ty: ignore[missing-attribute]
         self._varp = mudata_ref.varp._view(self, (varidx, varidx))  # ty: ignore[missing-attribute]
 
-        self._obsmap = ViewModalityMapAxisArrays(self, axis=0, store={})  # ty: ignore[invalid-argument-type]
-        self._varmap = ViewModalityMapAxisArrays(self, axis=1, store={})  # ty: ignore[invalid-argument-type]
+        self._obsmap = mudata_ref.obsmap._view(self, (obsidx,))  # ty: ignore[missing-attribute]
+        self._varmap = mudata_ref.varmap._view(self, (varidx,))  # ty: ignore[missing-attribute]
 
         self.file = mudata_ref.file
         self._axis = mudata_ref._axis
@@ -937,6 +950,7 @@ class MuData:
                 f"The length of provided annotation {len(value)} does not match the length {self.shape[0]} of MuData.obs."
             )
         if self.is_view:
+            warn_implicit_modification("obs")
             self._init_as_actual(self.copy())
         self._obs = value
 
@@ -1053,6 +1067,7 @@ class MuData:
             )
 
         if self.is_view:
+            warn_implicit_modification(f"{attr}_names")
             self._init_as_actual(self.copy())
 
         getattr(self, attr).index = names
@@ -1087,6 +1102,7 @@ class MuData:
                 f"The length of provided annotation {len(value)} does not match the length {self.shape[1]} of MuData.var."
             )
         if self.is_view:
+            warn_implicit_modification("var")
             self._init_as_actual(self.copy())
         self._var = value
 
@@ -1155,6 +1171,7 @@ class MuData:
     def obsm(self, value: Mapping[str, AlignedAny]) -> None:
         obsm = AxisArrays(self, axis=0, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
+            warn_implicit_modification("obsm")
             self._init_as_actual(self.copy())
         self._obsm = obsm
 
@@ -1175,6 +1192,7 @@ class MuData:
     def obsp(self, value: Mapping[str, AlignedArray]) -> None:
         obsp = PairwiseArrays(self, axis=0, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
+            warn_implicit_modification("obsp")
             self._init_as_actual(self.copy())
         self._obsp = obsp
 
@@ -1205,6 +1223,7 @@ class MuData:
     def varm(self, value: Mapping[str, AlignedAny]) -> None:
         varm = AxisArrays(self, axis=1, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
+            warn_implicit_modification("varm")
             self._init_as_actual(self.copy())
         self._varm = varm
 
@@ -1225,6 +1244,7 @@ class MuData:
     def varp(self, value: Mapping[str, AlignedArray]) -> None:
         varp = PairwiseArrays(self, axis=0, store=convert_to_dict(value))  # ty: ignore[invalid-argument-type]
         if self.is_view:
+            warn_implicit_modification("varp")
             self._init_as_actual(self.copy())
         self._varp = varp
 
@@ -1259,6 +1279,7 @@ class MuData:
         if isinstance(value, DictView):
             value = value.copy()
         if self.is_view:
+            warn_implicit_modification("uns")
             self._init_as_actual(self.copy())
         self._uns = value
 
