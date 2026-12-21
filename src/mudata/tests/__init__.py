@@ -28,7 +28,7 @@ class MuDataAxisAttributes:
         return f"{self.attr}p"  # ty: ignore[invalid-explicit-return]
 
     @property
-    def attrmap(self) -> Literal["obsmap", "varap"]:
+    def map(self) -> Literal["obsmap", "varap"]:
         return f"{self.attr}map"  # ty: ignore[invalid-explicit-return]
 
 

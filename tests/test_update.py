@@ -285,7 +285,7 @@ def test_update_delete_modality(mdata: MuData):
         for attr in attrs:
             batches.append(getattr(mdata, attr.attr)["batch"])
             testm.append(getattr(mdata, attr.attrm)["test"])
-            keptmask = (getattr(mdata, attr.attrmap)[modnames[1]] > 0) | (getattr(mdata, attr.attrmap)[modnames[2]] > 0)
+            keptmask = (getattr(mdata, attr.map)[modnames[1]] > 0) | (getattr(mdata, attr.map)[modnames[2]] > 0)
             masks.append(keptmask)
 
     del mdata.mod[modnames[0]]
@@ -315,7 +315,7 @@ def test_update_delete_modality(mdata: MuData):
         for attr in attrs:
             batches.append(getattr(mdata, attr.attr)["batch"])
             testm.append(getattr(mdata, attr.attrm)["test"])
-            keptmask = getattr(mdata, attr.attrmap)[modnames[1]] > 0
+            keptmask = getattr(mdata, attr.map)[modnames[1]] > 0
             masks.append(keptmask)
 
     del mdata.mod[modnames[2]]
