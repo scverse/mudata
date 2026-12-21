@@ -829,7 +829,7 @@ class MuData:
             )
             if self._axis == -1:
                 warnings.warn(
-                    f"Behaviour is not defined with axis=-1, {attr}_names need to be made unique first.", stacklevel=2
+                    f"Behavior is not defined with axis=-1, {attr}_names need to be made unique first.", stacklevel=2
                 )
 
         setattr(self, "_" + attr, data_mod)

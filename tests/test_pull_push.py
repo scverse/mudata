@@ -19,7 +19,7 @@ def _pandas_cow() -> Generator[None]:
         yield
 
 
-@pytest.fixture(params=(0, 1))
+@pytest.fixture(params=(-1, 0, 1))
 def axis(request) -> Axis:
     return request.param
 
@@ -53,7 +53,7 @@ def mdata(rng: np.random.Generator, axis: Axis, n: Literal["joint", "disjoint"],
 
         if unique:
             for attr in shared:
-                setattr(mods[m], attr.names, [f"{m}_{attr.attr}{j}" for j in range(mods[m].shape[axis])])
+                setattr(mods[m], attr.names, [f"{m}_{attr.attr}{j}" for j in range(mods[m].shape[attr.axis])])
 
         # common column
         for attr in chain(shared, stacked):
@@ -88,7 +88,7 @@ def mdata(rng: np.random.Generator, axis: Axis, n: Literal["joint", "disjoint"],
             idx = (mod2_which, slice(None)) if attr.axis == 0 else (slice(None), mod2_which)
             mods["mod2"] = mods["mod2"][idx].copy()
 
-    with pytest.warns(UserWarning, match=r"(obs|var)_names are not unique"):
+    with pytest.warns(UserWarning, match=r"(obs|var)_names are not unique") if axis >= 0 else nullcontext():
         return MuData(mods, axis=axis)
 
 

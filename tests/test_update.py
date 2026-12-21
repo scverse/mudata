@@ -16,10 +16,11 @@ from mudata.tests import Axis, MuDataAxisAttributes, mudata_axis_properties
 pytestmark = [
     pytest.mark.filterwarnings(r"ignore:(obs|var)_names.*not unique"),
     pytest.mark.filterwarnings(r"ignore:Duplicated (obs|var)_names should not be present in different modalities"),
+    pytest.mark.filterwarnings(r"ignore:Behavior is not defined with axis=-1"),
 ]
 
 
-@pytest.fixture(params=(0, 1))
+@pytest.fixture(params=(-1, 0, 1))
 def axis(request: pytest.FixtureRequest) -> Axis:
     return request.param
 
@@ -383,7 +384,7 @@ def test_update_intersecting(
             axisnames = reduce(
                 lambda x, y: x.union(y, sort=False), (getattr(mod, attr.names) for mod in modalities.values())
             )
-            assert mdata.shape[axis] == axisnames.shape[0]
+            assert mdata.shape[attr.axis] == axisnames.shape[0]
             assert (getattr(mdata, attr.names) == axisnames).all()
 
     mdata.obs.index.name = "obs_idx"
