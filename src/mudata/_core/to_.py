@@ -24,12 +24,12 @@ def to_anndata(mdata: MuData, **kwargs) -> AnnData:
     **kwargs
         Additional arguments for :func:`anndata.concat`.
     """
-    if mdata.axis == -1:
-        raise ValueError("MuData objects with `axis=-1` are not supported.")
+    if mdata.axis < 0:
+        raise ValueError(f"MuData objects with `axis={mdata.axis}` are not supported.")
     if any(not isinstance(v, AnnData) for v in mdata.mod.values()):
         raise ValueError("The MuData object must only contain AnnData objects.")
     # data.axis shows which axis is shared so we concatenate along the other axis
-    adata = anndata.concat(cast(Mapping[str, AnnData], mdata.mod), axis=1 - mdata.axis, join="outer", **kwargs)
+    adata = anndata.concat(cast(Mapping[str, AnnData], mdata.mod), axis=1 - mdata.axis, join="outer", **kwargs)  # ty: ignore[invalid-argument-type]
     # Add columns from mdata.attr to individual modalities
     for attr in ["obs", "var"]:
         df = getattr(adata, attr)

@@ -20,7 +20,7 @@ pytestmark = [
 ]
 
 
-@pytest.fixture(params=(-1, 0, 1))
+@pytest.fixture(params=(-2, -1, 0, 1))
 def axis(request: pytest.FixtureRequest) -> Axis:
     return request.param
 
@@ -240,35 +240,34 @@ def test_update_add_modality(
     for i in (-2, -1):
         old_attrnames = tuple(getattr(mdata, attr.names) for attr in shared)
         old_oattrnames = tuple(getattr(mdata, attr.names) for attr in stacked)
+        some_obs_names = mdata.obs_names[:2]
+        mdata.obsm["test"] = rng.normal(size=(mdata.n_obs, 1))
+        true_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
+
+        mdata.mod[modnames[i]] = modalities[modnames[i]]
+        assert modnames[i] in mdata.mod
+        mdata.update()
+        assert mdata.obs.index.name == "obs_idx"
+        assert mdata.var.index.name == "var_idx"
+
+        for mod in mdata.mod.keys():
+            assert mdata.obsmap[mod].dtype.kind == "u"
+            assert mdata.varmap[mod].dtype.kind == "u"
+
+        assert_dtypes(mdata.obs)
+        assert_dtypes(mdata.var)
+
+        test_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
+        if axis in (-2, 1):
+            assert np.isnan(mdata.obsm["test"]).sum() == modalities[modnames[i]].n_obs  # ty: ignore[no-matching-overload]
+            assert np.all(np.isnan(mdata.obsm["test"][-modalities[modnames[i]].n_obs :]))  # ty: ignore[no-matching-overload]
+            assert np.all(~np.isnan(mdata.obsm["test"][: -modalities[modnames[i]].n_obs]))  # ty: ignore[no-matching-overload]
+            assert (test_obsm_values[~np.isnan(test_obsm_values)].reshape(-1) == true_obsm_values.reshape(-1)).all()
+        else:
+            assert (test_obsm_values == true_obsm_values).all()
+
         for o_attrnames, attr in zip(old_attrnames, shared, strict=True):
             with subtests.test("shared", attr=attr.attr):
-                some_obs_names = mdata.obs_names[:2]
-                mdata.obsm["test"] = rng.normal(size=(mdata.n_obs, 1))
-                true_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
-
-                mdata.mod[modnames[i]] = modalities[modnames[i]]
-                mdata.update()
-                assert mdata.obs.index.name == "obs_idx"
-                assert mdata.var.index.name == "var_idx"
-
-                for mod in mdata.mod.keys():
-                    assert mdata.obsmap[mod].dtype.kind == "u"
-                    assert mdata.varmap[mod].dtype.kind == "u"
-
-                assert_dtypes(mdata.obs)
-                assert_dtypes(mdata.var)
-
-                test_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
-                if axis == 1:
-                    assert np.isnan(mdata.obsm["test"]).sum() == modalities[modnames[i]].n_obs  # ty: ignore[no-matching-overload]
-                    assert np.all(np.isnan(mdata.obsm["test"][-modalities[modnames[i]].n_obs :]))  # ty: ignore[no-matching-overload]
-                    assert np.all(~np.isnan(mdata.obsm["test"][: -modalities[modnames[i]].n_obs]))  # ty: ignore[no-matching-overload]
-                    assert (
-                        test_obsm_values[~np.isnan(test_obsm_values)].reshape(-1) == true_obsm_values.reshape(-1)
-                    ).all()
-                else:
-                    assert (test_obsm_values == true_obsm_values).all()
-
                 attrnames = getattr(mdata, attr.names)
                 assert (attrnames[: o_attrnames.size] == o_attrnames).all()
                 assert (attrnames == o_attrnames.union(getattr(modalities[modnames[i]], attr.names), sort=False)).all()

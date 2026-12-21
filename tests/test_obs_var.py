@@ -147,7 +147,7 @@ def test_names_make_unique(mdata: md.MuData):
         assert (getattr(mod, namesattr).str[: len(m) + 1] == f"{m}:").all()
         assert getattr(mod, namesattr).name == modality_index_names[m]
 
-    with pytest.raises(TypeError, match="axis="):
+    with pytest.raises(TypeError, match="non-shared axes"):
         getattr(mdata, f"{attr}_names_make_unique")()
 
 

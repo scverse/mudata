@@ -19,7 +19,7 @@ def _pandas_cow() -> Generator[None]:
         yield
 
 
-@pytest.fixture(params=(-1, 0, 1))
+@pytest.fixture(params=(-2, -1, 0, 1))
 def axis(request) -> Axis:
     return request.param
 
@@ -88,7 +88,9 @@ def mdata(rng: np.random.Generator, axis: Axis, n: Literal["joint", "disjoint"],
             idx = (mod2_which, slice(None)) if attr.axis == 0 else (slice(None), mod2_which)
             mods["mod2"] = mods["mod2"][idx].copy()
 
-    with pytest.warns(UserWarning, match=r"(obs|var)_names are not unique") if axis >= 0 else nullcontext():
+    with (
+        pytest.warns(UserWarning, match=r"(obs|var)_names are not unique") if axis >= 0 or axis == -2 else nullcontext()
+    ):
         return MuData(mods, axis=axis)
 
 

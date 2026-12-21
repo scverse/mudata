@@ -6,7 +6,7 @@ from typing import Literal, NamedTuple
 
 from mudata import MuData
 
-type Axis = Literal[-1, 0, 1]
+type Axis = Literal[-2, -1, 0, 1]
 
 
 @dataclass
@@ -48,5 +48,7 @@ def mudata_axis_properties(axis: Axis) -> MuDataAxisProperties:
             return MuDataAxisProperties((props[1],), (props[0],))
         case -1:
             return MuDataAxisProperties(props, ())
+        case -2:
+            return MuDataAxisProperties((), props)
         case _:
             raise ValueError(f"Unsupported axis {axis}")

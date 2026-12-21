@@ -265,6 +265,7 @@ class MuData:
         - `0` or `"obs"`: Observations are shared, variables are stacked (multimodal data).
         - `1` or `"var"`: Observations are stacked, variables are shared (multidataset mode).
         - `-1` or `"both"`: Both observations and variables are shared (different views of one modality).
+        - `-2` or `"neither"`: Both observations and variables are stacked.
     obs
         Key-indexed one-dimensional observations annotation of length #observations.
     var
@@ -290,7 +291,7 @@ class MuData:
         feature_types_names: Mapping[str, str] | None = MappingProxyType(
             {"Gene Expression": "rna", "Peaks": "atac", "Antibody Capture": "prot"}
         ),
-        axis: Literal[0, "obs"] | Literal[1, "var"] | Literal[-1, "both"] = 0,
+        axis: Literal[0, "obs"] | Literal[1, "var"] | Literal[-1, "both"] | Literal[-2, "neither"] = 0,
         obs: pd.DataFrame | pd.Series | pd.Index | Mapping[str, Iterable[Any]] | None = None,
         var: pd.DataFrame | pd.Series | pd.Index | Mapping[str, Iterable[Any]] | None = None,
         obsm: np.ndarray | Mapping[str, Sequence[Any]] | None = None,
@@ -658,7 +659,7 @@ class MuData:
     def _update_attr(
         self,
         attr: Literal["obs", "var"],
-        axis: int,
+        axis: Literal[0, 1],
         **kwargs,  # for _pull_attr()
     ) -> None:
         """
@@ -733,7 +734,7 @@ class MuData:
                     0
                 ]  # renamed (since new_idx.shape[0] > 0 and kept_idx.shape[0] < data_global.shape[0])
                 or (
-                    axis != self.axis and axis != -1 and data_mod.shape[0] > data_global.shape[0]
+                    (self.axis == -2 or axis != self.axis and axis != -1) and data_mod.shape[0] > data_global.shape[0]
                 )  # new modality added and concacenated
             )
 
@@ -743,7 +744,7 @@ class MuData:
         # Main case: no duplicates and no intersection if the axis is not shared
         if not attr_duplicated:
             # Shared axis
-            data_mod = pd.concat(dfs, join="outer", axis=1 if axis == self._axis or self._axis == -1 else 0, sort=False)
+            data_mod = pd.concat(dfs, join="outer", axis=1 if axis == self.axis or self.axis == -1 else 0, sort=False)
             data_mod.index.name = prev_index_name
             for modname in self._mod.keys():
                 fix_attrmap_col(data_mod, modname, rowcol)
@@ -766,7 +767,7 @@ class MuData:
         #
         else:
             dfs = [_make_index_unique(df, force=True) for df in dfs]
-            data_mod = pd.concat(dfs, join="outer", axis=1 if axis == self._axis or self._axis == -1 else 0, sort=False)
+            data_mod = pd.concat(dfs, join="outer", axis=1 if axis == self.axis or self.axis == -1 else 0, sort=False)
 
             data_mod = _restore_index(data_mod)
             data_mod.index.set_names(rowcol, inplace=True)
@@ -827,7 +828,7 @@ class MuData:
             warnings.warn(
                 f"{attr}_names are not unique. To make them unique, call `.{attr}_names_make_unique`.", stacklevel=2
             )
-            if self._axis == -1:
+            if self.axis == -1:
                 warnings.warn(
                     f"Behavior is not defined with axis=-1, {attr}_names need to be made unique first.", stacklevel=2
                 )
@@ -898,7 +899,7 @@ class MuData:
             )
 
         if settings.pull_on_update:
-            self._pull_attr(attr, **kwargs)
+            self._pull_attr(attr, axis, **kwargs)
 
     @property
     def n_mod(self) -> int:
@@ -985,14 +986,12 @@ class MuData:
 
     def update_obs(self) -> None:
         """Update :attr:`obs` indices of the object with the data from all the modalities."""
-        join_common = self.axis == 1
+        join_common = self.axis in (1, -2)
         self._update_attr("obs", axis=0, join_common=join_common)
 
     def _names_make_unique(self, attr: Literal["obs", "var"], axis: Literal[0, 1]) -> None:
-        if self.axis != 1 - axis:
-            raise TypeError(
-                f"This operation is only supported on MuData objects with `axis={1 - axis}`. This MuData has `axis={self.axis}`."
-            )
+        if self.axis not in (1 - axis, -2):
+            raise TypeError("This operation is only supported on non-shared axes.")
         namesattr = f"{attr}_names"
 
         for mod in self._mod.values():
@@ -1042,7 +1041,9 @@ class MuData:
         """
         self._names_make_unique("obs", 0)
 
-    def _set_names(self, attr: Literal["obs", "var"], axis: int, names: Sequence[str] | pd.Index[str]) -> None:
+    def _set_names(
+        self, attr: Literal["obs", "var"], axis: Literal[0, 1], names: Sequence[str] | pd.Index[str]
+    ) -> None:
         if isinstance(names, pd.Index):
             if not isinstance(names.name, str | type(None)):
                 raise ValueError(
@@ -1136,7 +1137,7 @@ class MuData:
 
     def update_var(self) -> None:
         """Update :attr:`var` indices of the object with the data from all the modalities."""
-        join_common = self.axis == 0
+        join_common = self.axis in (0, -2)
         self._update_attr("var", axis=1, join_common=join_common)
 
     def var_names_make_unique(self) -> None:
@@ -1322,7 +1323,7 @@ class MuData:
             self.update_obs()
 
     @property
-    def axis(self) -> Literal[-1, 0, 1]:
+    def axis(self) -> Literal[-2, -1, 0, 1]:
         """MuData axis.
 
         - `0` if the modalities have shared observations
@@ -1340,6 +1341,7 @@ class MuData:
     def _pull_attr(
         self,
         attr: Literal["obs", "var"],
+        axis: Literal[0, 1],
         columns: str | Sequence[str] | None = None,
         mods: str | Sequence[str] | None = None,
         common: bool | None = None,
@@ -1476,7 +1478,6 @@ class MuData:
         #   e.g. combine obs from multiple modalities (with shared obs)
         # - 1 - axis == self.axis
         #   e.g. combine var from multiple modalities (with unique vars)
-        axis = 0 if attr == "obs" else 1
 
         if axis == self.axis or self.axis == -1:
             if join_common or join_nonunique:
@@ -1484,9 +1485,9 @@ class MuData:
 
         if join_common is None:
             if attr == "obs":
-                join_common = self.axis == 1
+                join_common = self.axis in (1, -2)
             else:
-                join_common = self.axis == 0
+                join_common = self.axis in (0, -2)
 
         if join_nonunique is None:
             join_nonunique = False
@@ -1606,6 +1607,7 @@ class MuData:
         """
         self._pull_attr(
             "obs",
+            0,
             columns=columns,
             mods=mods,
             common=common,
@@ -1678,6 +1680,7 @@ class MuData:
         """
         self._pull_attr(
             "var",
+            1,
             columns=columns,
             mods=mods,
             common=common,
@@ -1966,7 +1969,15 @@ class MuData:
         backed_at = f" backed at {str(self.filename)!r}" if self.isbacked else ""
         view_of = "View of " if self.is_view else ""
         maybe_axis = (
-            ("" if self.axis == 0 else " (shared var) " if self.axis == 1 else " (shared obs and var) ")
+            (
+                ""
+                if self.axis == 0
+                else " (shared var) "
+                if self.axis == 1
+                else " (shared obs and var) "
+                if self.axis == -1
+                else " (neither obs nor var shared) "
+            )
             if hasattr(self, "axis")
             else ""
         )
