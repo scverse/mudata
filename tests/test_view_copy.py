@@ -12,19 +12,19 @@ import mudata as md
 
 
 @pytest.fixture
-def mdata_with_obsp(mdata: md.MuData):
-    distances = sparse.random(mdata.n_obs, mdata.n_obs, density=0.2, random_state=42)
+def mdata_with_obsp(mdata: md.MuData, rng: np.random.Generator):
+    distances = sparse.random_array((mdata.n_obs, mdata.n_obs), density=0.2, rng=rng)
     distances = sparse.triu(distances)
     distances = distances + distances.T
 
-    connectivities = sparse.random(mdata.n_obs, mdata.n_obs, density=0.1, random_state=42)
+    connectivities = sparse.random_array((mdata.n_obs, mdata.n_obs), density=0.1, rng=rng)
     connectivities = sparse.triu(connectivities)
     connectivities = connectivities + connectivities.T
 
     mdata.obsp["distances"] = distances
     mdata.obsp["connectivities"] = connectivities
 
-    varp_matrix = sparse.random(mdata.n_var, mdata.n_var, density=0.05, random_state=42)
+    varp_matrix = sparse.random_array((mdata.n_var, mdata.n_var), density=0.05, rng=rng)
     varp_matrix = sparse.triu(varp_matrix)
     varp_matrix = varp_matrix + varp_matrix.T
 
