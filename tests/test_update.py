@@ -11,10 +11,7 @@ from anndata import AnnData
 from scipy.sparse import csc_array, csr_array
 
 from mudata import MuData
-from mudata.tests import MuDataAxisAttributes, mudata_axis_properties
-
-type Axis = Literal[0, 1]
-
+from mudata.tests import Axis, MuDataAxisAttributes, mudata_axis_properties
 
 pytestmark = [
     pytest.mark.filterwarnings(r"ignore:(obs|var)_names.*not unique"),
@@ -153,7 +150,7 @@ def assert_dtypes(df: pd.DataFrame):
     assert pd.api.types.is_string_dtype(df["batch"]) or df["batch"].dtype == object
 
 
-def test_update_simple(mdata: MuData):
+def test_update_simple(mdata: MuData, subtests: pytest.Subtests):
     """
     Update should work when
     - obs_names are the same across modalities,
@@ -170,32 +167,34 @@ def test_update_simple(mdata: MuData):
 
     # names along non-axis are concatenated
     for attr in stacked:
-        assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
-        assert (
-            getattr(mdata, attr.names)
-            == reduce(lambda x, y: x.append(y), (getattr(mod, attr.names) for mod in mdata.mod.values()))
-        ).all()
+        with subtests.test("stacked", attr=attr.attr):
+            assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
+            assert (
+                getattr(mdata, attr.names)
+                == reduce(lambda x, y: x.append(y), (getattr(mod, attr.names) for mod in mdata.mod.values()))
+            ).all()
 
     # names along axis are unioned
     for attr in shared:
-        axisnames = reduce(
-            lambda x, y: x.union(y, sort=False), (getattr(mod, attr.names) for mod in mdata.mod.values())
-        )
-        assert mdata.shape[attr.axis] == axisnames.shape[0]
-        assert (getattr(mdata, attr.names).sort_values() == axisnames.sort_values()).all()
+        with subtests.test("shared", attr=attr.attr):
+            axisnames = reduce(
+                lambda x, y: x.union(y, sort=False), (getattr(mod, attr.names) for mod in mdata.mod.values())
+            )
+            assert mdata.shape[attr.axis] == axisnames.shape[0]
+            assert (getattr(mdata, attr.names).sort_values() == axisnames.sort_values()).all()
 
-        # guards against Pandas scrambling the order. This was the case for pandas < 1.4.0 when using pd.concat with an outer join on a MultiIndex.
-        # reprex:
-        #
-        # import numpy as np
-        # import pandas as pd
-        # df1 = pd.DataFrame({"a": np.repeat(np.arange(5), 2), "b": np.tile(np.asarray([0, 1]), 5), "c": np.arange(10)}).set_index("a").set_index("b", append=True)
-        # df2 = pd.DataFrame({"a": np.repeat(np.arange(10), 2), "b": np.tile(np.asarray([0, 1]), 10), "d": np.arange(20)}).set_index("a").set_index("b", append=True)
-        # df1 = df1.iloc[::-1, :]
-        # df = pd.concat((kdf1, df2), axis=1, join="outer", sort=False)
-        assert (
-            getattr(mdata, attr.names)[: mdata["mod1"].shape[attr.axis]] == getattr(mdata["mod1"], attr.names)
-        ).all()
+            # guards against Pandas scrambling the order. This was the case for pandas < 1.4.0 when using pd.concat with an outer join on a MultiIndex.
+            # reprex:
+            #
+            # import numpy as np
+            # import pandas as pd
+            # df1 = pd.DataFrame({"a": np.repeat(np.arange(5), 2), "b": np.tile(np.asarray([0, 1]), 5), "c": np.arange(10)}).set_index("a").set_index("b", append=True)
+            # df2 = pd.DataFrame({"a": np.repeat(np.arange(10), 2), "b": np.tile(np.asarray([0, 1]), 10), "d": np.arange(20)}).set_index("a").set_index("b", append=True)
+            # df1 = df1.iloc[::-1, :]
+            # df = pd.concat((kdf1, df2), axis=1, join="outer", sort=False)
+            assert (
+                getattr(mdata, attr.names)[: mdata["mod1"].shape[attr.axis]] == getattr(mdata["mod1"], attr.names)
+            ).all()
 
     mdata.update()
     assert mdata.obs.index.name == "obs_idx"
@@ -225,7 +224,9 @@ def test_update_simple_empty_modalities(modalities: Mapping[str, AnnData]):
     assert mdata.var.index.name == "var_idx"
 
 
-def test_update_add_modality(rng: np.random.Generator, modalities: Mapping[str, AnnData], axis: Axis):
+def test_update_add_modality(
+    rng: np.random.Generator, modalities: Mapping[str, AnnData], axis: Axis, subtests: pytest.Subtests
+):
     modnames = list(modalities.keys())
     mdata = add_mdata_global_columns(
         MuData({modname: modalities[modname] for modname in modnames[:-2]}, axis=axis), rng
@@ -239,42 +240,46 @@ def test_update_add_modality(rng: np.random.Generator, modalities: Mapping[str, 
         old_attrnames = tuple(getattr(mdata, attr.names) for attr in shared)
         old_oattrnames = tuple(getattr(mdata, attr.names) for attr in stacked)
         for o_attrnames, attr in zip(old_attrnames, shared, strict=True):
-            some_obs_names = mdata.obs_names[:2]
-            mdata.obsm["test"] = rng.normal(size=(mdata.n_obs, 1))
-            true_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
+            with subtests.test("shared", attr=attr.attr):
+                some_obs_names = mdata.obs_names[:2]
+                mdata.obsm["test"] = rng.normal(size=(mdata.n_obs, 1))
+                true_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
 
-            mdata.mod[modnames[i]] = modalities[modnames[i]]
-            mdata.update()
-            assert mdata.obs.index.name == "obs_idx"
-            assert mdata.var.index.name == "var_idx"
+                mdata.mod[modnames[i]] = modalities[modnames[i]]
+                mdata.update()
+                assert mdata.obs.index.name == "obs_idx"
+                assert mdata.var.index.name == "var_idx"
 
-            for mod in mdata.mod.keys():
-                assert mdata.obsmap[mod].dtype.kind == "u"
-                assert mdata.varmap[mod].dtype.kind == "u"
+                for mod in mdata.mod.keys():
+                    assert mdata.obsmap[mod].dtype.kind == "u"
+                    assert mdata.varmap[mod].dtype.kind == "u"
 
-            assert_dtypes(mdata.obs)
-            assert_dtypes(mdata.var)
+                assert_dtypes(mdata.obs)
+                assert_dtypes(mdata.var)
 
-            test_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
-            if axis == 1:
-                assert np.isnan(mdata.obsm["test"]).sum() == modalities[modnames[i]].n_obs  # ty: ignore[no-matching-overload]
-                assert np.all(np.isnan(mdata.obsm["test"][-modalities[modnames[i]].n_obs :]))  # ty: ignore[no-matching-overload]
-                assert np.all(~np.isnan(mdata.obsm["test"][: -modalities[modnames[i]].n_obs]))  # ty: ignore[no-matching-overload]
-                assert (test_obsm_values[~np.isnan(test_obsm_values)].reshape(-1) == true_obsm_values.reshape(-1)).all()
-            else:
-                assert (test_obsm_values == true_obsm_values).all()
+                test_obsm_values = get_attrm_values(mdata, MuDataAxisAttributes(0), "test", some_obs_names)
+                if axis == 1:
+                    assert np.isnan(mdata.obsm["test"]).sum() == modalities[modnames[i]].n_obs  # ty: ignore[no-matching-overload]
+                    assert np.all(np.isnan(mdata.obsm["test"][-modalities[modnames[i]].n_obs :]))  # ty: ignore[no-matching-overload]
+                    assert np.all(~np.isnan(mdata.obsm["test"][: -modalities[modnames[i]].n_obs]))  # ty: ignore[no-matching-overload]
+                    assert (
+                        test_obsm_values[~np.isnan(test_obsm_values)].reshape(-1) == true_obsm_values.reshape(-1)
+                    ).all()
+                else:
+                    assert (test_obsm_values == true_obsm_values).all()
 
-            attrnames = getattr(mdata, attr.names)
-            assert (attrnames[: o_attrnames.size] == o_attrnames).all()
-            assert (attrnames == o_attrnames.union(getattr(modalities[modnames[i]], attr.names), sort=False)).all()
+                attrnames = getattr(mdata, attr.names)
+                assert (attrnames[: o_attrnames.size] == o_attrnames).all()
+                assert (attrnames == o_attrnames.union(getattr(modalities[modnames[i]], attr.names), sort=False)).all()
 
         for o_attrnames, attr in zip(old_oattrnames, stacked, strict=True):
-            attrnames = getattr(mdata, attr.names)
-            assert (attrnames[: o_attrnames.size] == o_attrnames).all()
-            assert (attrnames == o_attrnames.append(getattr(modalities[modnames[i]], attr.names))).all()
+            with subtests.test("stacked", attr=attr.attr):
+                attrnames = getattr(mdata, attr.names)
+                assert (attrnames[: o_attrnames.size] == o_attrnames).all()
+                assert (attrnames == o_attrnames.append(getattr(modalities[modnames[i]], attr.names))).all()
 
 
-def test_update_delete_modality(mdata: MuData):
+def test_update_delete_modality(mdata: MuData, subtests: pytest.Subtests):
     shared, stacked = mudata_axis_properties(mdata.axis)
     modnames = list(mdata.mod.keys())
 
@@ -301,12 +306,14 @@ def test_update_delete_modality(mdata: MuData):
     assert_dtypes(mdata.var)
 
     for attr in stacked:
-        assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
+        with subtests.test("stacked", attr=attr.attr):
+            assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
 
     for batches, testms, masks, attrs in zip(fullbatches, fulltestm, keptmasks, (shared, stacked), strict=True):
         for batch, testm, mask, attr in zip(batches, testms, masks, attrs, strict=True):
-            assert (getattr(mdata, attr.attr)["batch"] == batch[mask]).all()
-            assert (getattr(mdata, attr.attrm)["test"] == testm[mask, :]).all()
+            with subtests.test(attr=attr.attr):
+                assert (getattr(mdata, attr.attr)["batch"] == batch[mask]).all()
+                assert (getattr(mdata, attr.attrm)["test"] == testm[mask, :]).all()
 
     fullbatches = [], []
     fulltestm = [], []
@@ -324,15 +331,19 @@ def test_update_delete_modality(mdata: MuData):
     assert mdata.var.index.name == "var_idx"
 
     for attr in stacked:
-        assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
+        with subtests.test("stacked", attr=attr.attr):
+            assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
 
     for batches, testms, masks, attrs in zip(fullbatches, fulltestm, keptmasks, (shared, stacked), strict=True):
         for batch, testm, mask, attr in zip(batches, testms, masks, attrs, strict=True):
-            assert (getattr(mdata, attr.attr)["batch"] == batch[mask]).all()
-            assert (getattr(mdata, attr.attrm)["test"] == testm[mask, :]).all()
+            with subtests.test(attr=attr.attr):
+                assert (getattr(mdata, attr.attr)["batch"] == batch[mask]).all()
+                assert (getattr(mdata, attr.attrm)["test"] == testm[mask, :]).all()
 
 
-def test_update_intersecting(rng: np.random.Generator, modalities: Mapping[str, AnnData], axis: Axis):
+def test_update_intersecting(
+    rng: np.random.Generator, modalities: Mapping[str, AnnData], axis: Axis, subtests: pytest.Subtests
+):
     """
     Update should work when
     - obs_names are the same across modalities,
@@ -359,19 +370,21 @@ def test_update_intersecting(rng: np.random.Generator, modalities: Mapping[str, 
 
     # names along non-axis are concatenated
     for attr in stacked:
-        assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in modalities.values())
-        assert (
-            getattr(mdata, attr.names)
-            == reduce(lambda x, y: x.append(y), (getattr(mod, attr.names) for mod in modalities.values()))
-        ).all()
+        with subtests.test("stacked", attr=attr):
+            assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in modalities.values())
+            assert (
+                getattr(mdata, attr.names)
+                == reduce(lambda x, y: x.append(y), (getattr(mod, attr.names) for mod in modalities.values()))
+            ).all()
 
     # names along axis are unioned
     for attr in shared:
-        axisnames = reduce(
-            lambda x, y: x.union(y, sort=False), (getattr(mod, attr.names) for mod in modalities.values())
-        )
-        assert mdata.shape[axis] == axisnames.shape[0]
-        assert (getattr(mdata, attr.names) == axisnames).all()
+        with subtests.test("shared", attr=attr):
+            axisnames = reduce(
+                lambda x, y: x.union(y, sort=False), (getattr(mod, attr.names) for mod in modalities.values())
+            )
+            assert mdata.shape[axis] == axisnames.shape[0]
+            assert (getattr(mdata, attr.names) == axisnames).all()
 
     mdata.obs.index.name = "obs_idx"
     mdata.var.index.name = "var_idx"
@@ -380,7 +393,7 @@ def test_update_intersecting(rng: np.random.Generator, modalities: Mapping[str, 
     assert mdata.var.index.name == "var_idx"
 
 
-def test_update_intersecting_after_filtering(mdata):
+def test_update_intersecting_after_filtering(mdata, subtests: pytest.Subtests):
     shared, stacked = mudata_axis_properties(mdata.axis)
     orig_shape = mdata.shape
 
@@ -410,14 +423,16 @@ def test_update_intersecting_after_filtering(mdata):
     assert mdata.var.index.name == "var_idx"
 
     for attr in shared:
-        assert mdata.shape[attr.axis] == orig_shape[attr.axis]
+        with subtests.test("shared", attr=attr.attr):
+            assert mdata.shape[attr.axis] == orig_shape[attr.axis]
     for attr in stacked:
-        assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
-        getattr(mdata, f"pull_{attr.attr}")(prefix_unique=False, join_nonunique=True)
-        assert getattr(mdata, attr.attr)["true"].sum() == 5
-        assert (~getattr(mdata, attr.attr)["false"]).sum() == (
-            ~getattr(mdata.mod["mod2"], attr.attr)["false"]
-        ).sum() + (~getattr(mdata.mod["mod3"], attr.attr)["false"]).sum()
+        with subtests.test("stacked", attr=attr.attr):
+            assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
+            getattr(mdata, f"pull_{attr.attr}")(prefix_unique=False, join_nonunique=True)
+            assert getattr(mdata, attr.attr)["true"].sum() == 5
+            assert (~getattr(mdata, attr.attr)["false"]).sum() == (
+                ~getattr(mdata.mod["mod2"], attr.attr)["false"]
+            ).sum() + (~getattr(mdata.mod["mod3"], attr.attr)["false"]).sum()
 
 
 def test_update_after_filter_obs_adata(mdata: MuData):

@@ -6,6 +6,8 @@ from typing import Literal, NamedTuple
 
 from mudata import MuData
 
+type Axis = Literal[-1, 0, 1]
+
 
 @dataclass
 class MuDataAxisAttributes:
@@ -37,7 +39,7 @@ class MuDataAxisProperties(NamedTuple):
     stacked: Sequence[MuDataAxisAttributes]
 
 
-def mudata_axis_properties(axis: Literal[-1, 0, 1]) -> MuDataAxisProperties:
+def mudata_axis_properties(axis: Axis) -> MuDataAxisProperties:
     props = tuple(MuDataAxisAttributes(axis) for axis in (0, 1))
     match axis:
         case 0:
