@@ -10,13 +10,17 @@ and this project adheres to [Semantic Versioning][].
 
 ## [0.4.3] (Unreleased)
 
+### Added
+
+- `MuData` objects now have an `axis=-2` mode. In this mode, neither observations nor variables are shared.
+
 ### Changed
 
 - Subsetting a MuData object should be a bit faster.
 
 ### Fixed
 
-- Writing a MuData object to disk no longer creates an empty scalar on disk for a modality's `.X` attributes that are `None`.
+- Writing a `MuData` object to disk no longer creates an empty scalar on disk for a modality's `.X` attributes that are `None`.
 - Calling `obs_names_make_unique()` / `var_names_make_unique()` after renaming some `.obs` / `.vars` of a modality and `update()`ing
   no longer sets the global `obs_names` / `var_names` in the wrong order.
 
