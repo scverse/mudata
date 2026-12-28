@@ -665,7 +665,8 @@ def _read_h5mu_mod(g: h5py.Group, manager: MuDataFileManager | None = None, back
     if manager is not None:
         ad.file = AnnDataFileManager(ad, modname, manager)
 
-    if "raw" in g:
+    # In-memory reads already load raw with the modality. Backed reads defer it to skip raw.X.
+    if backed and "raw" in g:
         ad.raw = cast(AnnData, read_dispatched(g["raw"], callback=raw_callback))
     return ad
 

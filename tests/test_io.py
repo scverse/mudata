@@ -87,6 +87,25 @@ def test_write_read_mod_obs_colname(
     assert_equal(mdata, mdata_, exact=True)
 
 
+@pytest.mark.parametrize("backed", [False, "r"])
+def test_read_h5mu_raw_matrix_once(mdata: md.MuData, filepath_h5mu: Path, monkeypatch: pytest.MonkeyPatch, backed):
+    mdata.write(filepath_h5mu)
+    getitem = h5py.Dataset.__getitem__
+    raw_reads = 0
+
+    def count_reads(dataset, *args, **kwargs):
+        nonlocal raw_reads
+        if dataset.name == "/mod/mod1/raw/X":
+            raw_reads += 1
+        return getitem(dataset, *args, **kwargs)
+
+    monkeypatch.setattr(h5py.Dataset, "__getitem__", count_reads)
+    restored = md.read_h5mu(filepath_h5mu, backed=backed)
+
+    assert raw_reads == (0 if backed else 1)
+    assert_equal(mdata, restored, exact=True)
+
+
 def test_h5mu_backed(mdata: md.MuData, filepath_h5mu: str | Path, filepath2_h5mu: str | Path):
     mdata.write(filepath_h5mu)
     mdata_ = md.read_h5mu(filepath_h5mu, backed="r")
