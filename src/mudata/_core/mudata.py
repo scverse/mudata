@@ -188,16 +188,16 @@ class ModDictView(ModDict):
 
     def __missing__(self, key: str) -> AnnData | MuData:
         mudata_ref = cast(MuData, self._parent._mudata_ref)
-        cobsidx: slice | np.ndarray[tuple[int]]
-        cvaridx: slice | np.ndarray[tuple[int]]
-        cobsidx, cvaridx = (mudata_ref.obsmap[key][self._parent._oidx], mudata_ref.varmap[key][self._parent._vidx])  # ty: ignore[invalid-argument-type]
+        cobsidx: np.ndarray[tuple[int], np.dtype[np.unsignedinteger]]
+        cvaridx: np.ndarray[tuple[int], np.dtype[np.unsignedinteger]]
+        cobsidx, cvaridx = (mudata_ref.obsmap[key][self._parent._oidx], mudata_ref.varmap[key][self._parent._vidx])
         cobsidx, cvaridx = cobsidx[cobsidx > 0] - 1, cvaridx[cvaridx > 0] - 1
         mod = mudata_ref.mod[key]
         if len(cobsidx) > 0 and len(cvaridx) > 0:
             if len(cobsidx) == mod.n_obs and np.all(np.diff(cobsidx) == 1):
-                cobsidx = slice(None)
+                cobsidx: slice = slice(None)
             if len(cvaridx) == mod.n_vars and np.all(np.diff(cvaridx) == 1):
-                cvaridx = slice(None)
+                cvaridx: slice = slice(None)
         mod = mod[cobsidx, cvaridx]
         super().__setitem__(key, mod)
         return mod
@@ -377,7 +377,7 @@ class MuData:
 
         if mudata_ref.is_view:
             obsidx, varidx = _resolve_idxs(
-                (mudata_ref._oidx, mudata_ref._vidx),  # ty: ignore[invalid-argument-type]
+                (mudata_ref._oidx, mudata_ref._vidx),
                 (obsidx, varidx),  # ty: ignore[invalid-argument-type]
                 mudata_ref._mudata_ref,  # ty: ignore[invalid-argument-type]
             )
@@ -404,8 +404,8 @@ class MuData:
         self.file = mudata_ref.file
         self._axis = mudata_ref._axis
         self._uns = uns
-        self._oidx = obsidx
-        self._vidx = varidx
+        self._oidx: slice | np.ndarray[tuple[int], np.dtype[np.integer]] = obsidx  # ty: ignore[invalid-assignment]
+        self._vidx: slice | np.ndarray[tuple[int], np.dtype[np.integer]] = varidx  # ty: ignore[invalid-assignment]
 
         self._mudata_ref = mudata_ref
 
