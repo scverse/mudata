@@ -7,13 +7,13 @@ default_stages:
 minimum_pre_commit_version: 2.16.0
 repos:
   - repo: https://github.com/biomejs/pre-commit
-    rev: c5af139375d63013448d618854b2e095fedd2ed2 # frozen: v2.6.11
+    rev: 99de4085d81af3a663961cefebca004b631fcb10 # frozen: v2.6.12
     hooks:
       - id: biome-format
         exclude: ^\.cruft\.json$ # inconsistent indentation with cruft - file never to be modified manually.
         groups: [format]
   - repo: https://github.com/jolars/panache-pre-commit
-    rev: ea744661ed5812463338e52fda314842e3c6d4f4 # frozen: v3.21.0
+    rev: 37516060ca2b8e39127b7a675c98dca0b3dd2aaa # frozen: v3.21.1
     hooks:
       - id: panache-format
         groups: [format]
