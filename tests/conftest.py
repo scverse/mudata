@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -8,6 +7,7 @@ from anndata import AnnData
 from anndata.tests.helpers import assert_equal
 
 from mudata import MuData
+from mudata.tests import Axis, mudata_axis_properties
 
 
 def unify_string_dtypes(x):
@@ -66,7 +66,7 @@ def rng() -> np.random.Generator:
 
 @pytest.fixture
 def mdata(rng: np.random.Generator, request: pytest.FixtureRequest) -> MuData:
-    axis: Literal[0, 1] = getattr(request, "param", 0)
+    axis: Axis = getattr(request, "param", 0)
     mod1 = AnnData(
         np.arange(0, 200, 0.1).reshape(-1, 20),
         obs=pd.DataFrame(index=rng.choice(150, size=100, replace=False).astype(str)),
@@ -83,16 +83,20 @@ def mdata(rng: np.random.Generator, request: pytest.FixtureRequest) -> MuData:
     mod1.raw = mod1[:, :10].copy()
     mods = {"mod2": mod2, "mod1": mod1}
 
-    attr = "obs" if axis == 0 else "var"
-    oattr = "var" if axis == 0 else "obs"
+    shared, stacked = mudata_axis_properties(axis)
     for modname, mod in mods.items():
         mod.var["feature_type"] = modname
-        setattr(
-            mod,
-            f"{attr}_names",
-            [f"{attr}_{i}" for i in rng.choice(mod.shape[axis] + 50, size=mod.shape[axis], replace=False)],
-        )
-        setattr(mod, f"{oattr}_names", [f"{modname}_{oattr}_{i}" for i in range(mod.shape[1 - axis])])
+        for attr in shared:
+            setattr(
+                mod,
+                attr.names,
+                [
+                    f"{attr.attr}_{i}"
+                    for i in rng.choice(mod.shape[attr.axis] + 50, size=mod.shape[attr.axis], replace=False)
+                ],
+            )
+        for attr in stacked:
+            setattr(mod, f"{attr.attr}_names", [f"{modname}_{attr.attr}_{i}" for i in range(mod.shape[attr.axis])])
     mod1.obs.index.name = "fizz"
     mod2.var.index.name = "buzz"
     mdata = MuData(mods, axis=axis)

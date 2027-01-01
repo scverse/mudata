@@ -51,7 +51,8 @@ array([1, 2, 3, ..., 0, 0, 0], dtype=uint32)
 
 ## `.axis`
 
-Axis describes which dimensions are shared: observations (`axis=0`), variables (`axis=1`), or both (`axis=-1`). It is recorded in the `axis` attribute of the file:
+Axis describes which dimensions are shared: observations (`axis=0`), variables (`axis=1`), both (`axis=-1`), or neither (`axis=-2`).
+It is recorded in the `axis` attribute of the file:
 
 ```python-console
 >>> f.attrs["axis"]

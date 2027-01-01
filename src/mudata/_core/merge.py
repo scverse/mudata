@@ -142,8 +142,8 @@ def concat(
         raise ValueError("All MuData objects in mdatas should have the same axis.")
 
     axis = mdatas[0].axis
-    if axis == -1:
-        raise ValueError("MuData objects with axis=-1 cannot be concatenated.")
+    if axis < 0:
+        raise ValueError(f"MuData objects with axis={axis} cannot be concatenated.")
 
     # Modalities intersection
     common_mods = reduce(np.intersect1d, [np.array(list(m.mod.keys())).astype("object") for m in mdatas])
@@ -157,7 +157,7 @@ def concat(
             raise ValueError("All common modality objects must be AnnData objects.")
         modalities[m] = ad_concat(
             [mdata[m] for mdata in mdatas],
-            axis=axis,
+            axis=axis,  # ty: ignore[invalid-argument-type]
             join=join,
             merge=merge,
             uns_merge=uns_merge,
@@ -169,7 +169,7 @@ def concat(
         )
 
     # Then concatenate multimodal annotations
-    axis, dim = _resolve_axis(axis=axis)
+    axis, dim = _resolve_axis(axis=axis)  # ty: ignore[invalid-argument-type]
     alt_axis, alt_dim = _resolve_axis(axis=1 - axis)
 
     # Label column

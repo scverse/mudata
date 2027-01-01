@@ -6,9 +6,10 @@ import pytest
 from anndata.tests.helpers import assert_equal
 
 import mudata as md
+from mudata.tests import mudata_axis_properties
 
 
-@pytest.mark.parametrize("mdata", (0, 1), indirect=True)
+@pytest.mark.parametrize("mdata", (-2, -1, 0, 1), indirect=True)
 @pytest.mark.parametrize("pull_on_update", (False, True))
 def test_obs_global_columns(mdata: md.MuData, pull_on_update: bool, filepath_h5mu: str | Path):
     mdata.obs = mdata.obs.drop(columns=mdata.obs.columns)
@@ -20,7 +21,7 @@ def test_obs_global_columns(mdata: md.MuData, pull_on_update: bool, filepath_h5m
         with md.settings.override(pull_on_update=pull_on_update):
             del mdata._obshash  # ty: ignore[missing-attribute]
             mdata.update()
-    if mdata.axis == 0 and pull_on_update:
+    if mdata.axis in (0, -1) and pull_on_update:
         assert mdata.obs.columns.to_list() == ["demo"] + [f"{m}:demo" for m in mdata.mod.keys()]
     else:
         assert mdata.obs.columns.to_list() == ["demo"]
@@ -29,7 +30,7 @@ def test_obs_global_columns(mdata: md.MuData, pull_on_update: bool, filepath_h5m
     assert (mdata_.obs.columns == mdata.obs.columns.values).all()
 
 
-@pytest.mark.parametrize("mdata", (0, 1), indirect=True)
+@pytest.mark.parametrize("mdata", (-2, -1, 0, 1), indirect=True)
 def test_set_obs_names(mdata: md.MuData):  # https://github.com/scverse/mudata/issues/112
     names = {m: mod.obs_names for m, mod in mdata.mod.items()}
     mdata.obs_names = mdata.obs_names
@@ -54,7 +55,7 @@ def test_obsmap_writeable(mdata: md.MuData):
     mdata.obsmap["test_writeable"] = np.arange(mdata.n_obs, dtype=np.uint32)
 
 
-@pytest.mark.parametrize("mdata", (0, 1), indirect=True)
+@pytest.mark.parametrize("mdata", (-2, -1, 0, 1), indirect=True)
 @pytest.mark.parametrize("pull_on_update", (False, True))
 def test_var_global_columns(mdata: md.MuData, pull_on_update, filepath_h5mu: str | Path):
     mdata.var = mdata.var.drop(columns=mdata.var.columns)
@@ -68,7 +69,7 @@ def test_var_global_columns(mdata: md.MuData, pull_on_update, filepath_h5mu: str
             mdata.update()
     if not pull_on_update:
         assert mdata.var.columns.to_list() == ["global"]
-    elif mdata.axis == 0:
+    elif mdata.axis in (0, -2):
         assert mdata.var.columns.to_list() == ["global", "demo"]
     else:
         assert mdata.var.columns.to_list() == ["global"] + [f"{m}:demo" for m in mdata.mod.keys()]
@@ -77,7 +78,7 @@ def test_var_global_columns(mdata: md.MuData, pull_on_update, filepath_h5mu: str
         mdata.update()
     if not pull_on_update:
         assert mdata.var.shape[1] == 0
-    elif mdata.axis == 0:
+    elif mdata.axis in (0, -2):
         assert mdata.var.columns.to_list() == ["demo"]
     else:
         assert mdata.var.columns.to_list() == [f"{m}:demo" for m in mdata.mod.keys()]
@@ -86,7 +87,7 @@ def test_var_global_columns(mdata: md.MuData, pull_on_update, filepath_h5mu: str
     assert list(mdata_.var.columns.values) == list(mdata.var.columns.values)
 
 
-@pytest.mark.parametrize("mdata", (0, 1), indirect=True)
+@pytest.mark.parametrize("mdata", (-2, -1, 0, 1), indirect=True)
 def test_set_var_names(mdata: md.MuData):  # https://github.com/scverse/mudata/issues/112
     names = {m: mod.var_names for m, mod in mdata.mod.items()}
     mdata.var_names = mdata.var_names
@@ -113,53 +114,55 @@ def test_varmap_writeable(mdata: md.MuData):
     mdata.varmap["test_writeable"] = np.arange(mdata.n_vars, dtype=np.uint32)
 
 
-@pytest.mark.parametrize("mdata", (0, 1), indirect=True)
-def test_names_make_unique(mdata: md.MuData):
-    assert mdata.axis in (0, 1)
-    attr = "obs" if mdata.axis == 0 else "var"
-    oattr = "var" if mdata.axis == 0 else "obs"
-    namesattr = f"{oattr}_names"
-    namesfun = getattr(mdata, f"{oattr}_names_make_unique")
-
+@pytest.mark.parametrize("mdata", (-2, -1, 0, 1), indirect=True)
+def test_names_make_unique(mdata: md.MuData, subtests: pytest.Subtests):
+    shared, stacked = mudata_axis_properties(mdata.axis)
     mods = list(mdata.mod.keys())
-    names = getattr(mdata.mod[mods[0]], namesattr)
-    nameslist = names.to_list()
-    nameslist[1] = nameslist[0]
-    setattr(mdata.mod[mods[0]], namesattr, pd.Index(nameslist, name=names.name))
-    namesfun()
-    assert mdata.shape[1 - mdata.axis] == sum(mod.shape[1 - mdata.axis] for mod in mdata.mod.values())
-    assert getattr(mdata, namesattr).is_unique
-    assert getattr(mdata.mod[mods[0]], namesattr).name == names.name
 
-    modality_index_names = {}
-    for m in mods[:2]:
-        names = getattr(mdata.mod[m], namesattr)
-        nameslist = names.to_list()
-        nameslist[1] = nameslist[0] = "testname"
-        setattr(mdata.mod[m], namesattr, pd.Index(nameslist, name=names.name))
-        modality_index_names[m] = names.name
-    with pytest.warns(UserWarning, match="Modality names will be prepended"):
-        namesfun()
-    assert mdata.shape[1 - mdata.axis] == sum(mod.shape[1 - mdata.axis] for mod in mdata.mod.values())
-    assert getattr(mdata, namesattr).is_unique
-    for m, mod in mdata.mod.items():
-        assert getattr(mod, namesattr).is_unique
-        assert (getattr(mod, namesattr).str[: len(m) + 1] == f"{m}:").all()
-        assert getattr(mod, namesattr).name == modality_index_names[m]
+    for attr in stacked:
+        with subtests.test("stacked", attr=attr.attr):
+            namesfun = getattr(mdata, f"{attr.names}_make_unique")
+            names = getattr(mdata.mod[mods[0]], attr.names)
+            nameslist = names.to_list()
+            nameslist[1] = nameslist[0]
+            setattr(mdata.mod[mods[0]], attr.names, pd.Index(nameslist, name=names.name))
+            namesfun()
+            assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
+            assert getattr(mdata, attr.names).is_unique
+            assert getattr(mdata.mod[mods[0]], attr.names).name == names.name
 
-    with pytest.raises(TypeError, match="axis="):
-        getattr(mdata, f"{attr}_names_make_unique")()
+            modality_index_names = {}
+            for m in mods[:2]:
+                names = getattr(mdata.mod[m], attr.names)
+                nameslist = names.to_list()
+                nameslist[1] = nameslist[0] = "testname"
+                setattr(mdata.mod[m], attr.names, pd.Index(nameslist, name=names.name))
+                modality_index_names[m] = names.name
+            with pytest.warns(UserWarning, match="Modality names will be prepended"):
+                namesfun()
+            assert mdata.shape[attr.axis] == sum(mod.shape[attr.axis] for mod in mdata.mod.values())
+            assert getattr(mdata, attr.names).is_unique
+            for m, mod in mdata.mod.items():
+                assert getattr(mod, attr.names).is_unique
+                assert (getattr(mod, attr.names).str[: len(m) + 1] == f"{m}:").all()
+                assert getattr(mod, attr.names).name == modality_index_names[m]
+
+    for attr in shared:
+        with subtests.test("shared", attr=attr.attr):
+            with pytest.raises(TypeError, match="non-shared axes"):
+                getattr(mdata, f"{attr.names}_make_unique")()
 
 
-@pytest.mark.parametrize("mdata", (0, 1), indirect=True)
-def test_names_make_unique_update_renamed(mdata: md.MuData):
-    assert mdata.axis in (0, 1)
-    oattr = "var" if mdata.axis == 0 else "obs"
-    namesattr = f"{oattr}_names"
-    namesfun = getattr(mdata, f"{oattr}_names_make_unique")
+@pytest.mark.parametrize("mdata", (-2, -1, 0, 1), indirect=True)
+def test_names_make_unique_update_renamed(mdata: md.MuData, subtests: pytest.Subtests):
+    shared, stacked = mudata_axis_properties(mdata.axis)
 
-    setattr(mdata["mod2"], namesattr, [f"test_renamed{i}" for i in range(mdata["mod2"].shape[1 - mdata.axis])])
-    mdata.update()
-    old_names = getattr(mdata, namesattr)
-    namesfun()
-    assert_equal(old_names, getattr(mdata, namesattr), exact=True)
+    for attr in stacked:
+        with subtests.test(attr=attr.attr):
+            namesfun = getattr(mdata, f"{attr.names}_make_unique")
+
+            setattr(mdata["mod2"], attr.names, [f"test_renamed{i}" for i in range(mdata["mod2"].shape[attr.axis])])
+            mdata.update()
+            old_names = getattr(mdata, attr.names)
+            namesfun()
+            assert_equal(old_names, getattr(mdata, attr.names), exact=True)
